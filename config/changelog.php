@@ -5,6 +5,15 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.5.0',
+        'date'    => '2026-10-10',
+        'title'   => 'Respaldos automáticos',
+        'items'   => [
+            'Cada noche se guarda una copia de todo el sitio: menú, configuración, historial, usuarios y fotos.',
+            'Se conservan los respaldos de los últimos 14 días y se puede regresar a cualquiera de ellos.',
+        ],
+    ],
+    [
         'version' => '1.4.0',
         'date'    => '2026-10-10',
         'title'   => 'Fotos más ligeras',

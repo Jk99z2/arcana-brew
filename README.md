@@ -71,6 +71,10 @@ Cada vez que alguien guarda algo en Sitio o en el Menú queda un registro: **cu�
 - El historial guarda los **300 cambios más recientes**.
 - Cambiar el orden del menú no aparece en el historial.
 
+## Respaldos
+
+Cada noche (3:00 a.m.) se guarda automáticamente una copia de todo: menú, configuración del sitio, historial, usuarios y fotos. Se conservan las de los últimos 14 días. Si algo sale mal y hay que regresar a un día anterior, pídeselo a quien administra el servidor (ver «Restore» en la Part 2).
+
 ## Novedades
 
 La lista de versiones del sitio y lo que trajo cada una. El número de la versión actual está debajo del menú lateral.
@@ -156,17 +160,46 @@ Two named volumes survive rebuilds and `docker compose down`; `docker compose do
 - `db-data`: MySQL (menu, settings, history, admin users)
 - `cafe-storage`: uploaded photos, logo and favicon
 
-```bash
-docker compose exec db sh -c 'mysqldump --no-tablespaces -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' > arcana-db.sql
-docker run --rm -v arcana-brew_cafe-storage:/data -v "$PWD":/backup alpine tar czf /backup/cafe-storage.tgz -C /data .
+### Automatic backups
+
+The `backup` service (`docker/backup/`, runs in the `mysql:8.4` image) makes one archive a day in `./backups/`:
+
+```
+backups/arcana-2026-10-11_030000.tar.gz
+├── database.sql   full mysqldump (--single-transaction, no locking)
+├── uploads/       storage/app/public (photos, logo, favicon)
+└── info.txt       date, database size, number of files
 ```
 
-Restore:
+Settings in `.env` (defaults shown):
+
+| Variable | Default | |
+| --- | --- | --- |
+| `BACKUP_TIME` | `03:00` | daily run time |
+| `BACKUP_TZ` | `America/Mexico_City` | timezone for `BACKUP_TIME` |
+| `BACKUP_KEEP_DAYS` | `14` | older archives are deleted after each successful backup |
+| `BACKUP_UID` / `BACKUP_GID` | `1000` | host user that owns the archives (`id -u`, `id -g`) |
 
 ```bash
-docker compose exec -T db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < arcana-db.sql
-docker run --rm -v arcana-brew_cafe-storage:/data -v "$PWD":/backup alpine tar xzf /backup/cafe-storage.tgz -C /data
+docker compose logs backup                              # schedule, results, failures
+docker compose exec backup sh /scripts/backup.sh        # back up now
+docker compose exec backup sh /scripts/backup.sh antes-de-cambios   # with a label in the name
 ```
+
+`./backups/` is on the same disk as the site. Copy archives somewhere else regularly (another disk, cloud storage) so a disk failure doesn't take both.
+
+### Restore
+
+Replaces the whole database and all uploads with the archive's contents. It first takes a `-pre-restore` backup of the current state, so a restore can itself be undone.
+
+```bash
+docker compose exec backup sh /scripts/restore.sh       # lists available backups
+docker compose stop app
+docker compose exec backup sh /scripts/restore.sh /backups/arcana-2026-10-11_030000.tar.gz --yes
+docker compose start app                                # also applies newer migrations, fixes file ownership
+```
+
+Without `--yes` it only shows what the archive contains. Restoring brings back the admin users and their passwords as they were at backup time.
 
 ## Production notes
 

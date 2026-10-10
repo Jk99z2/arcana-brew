@@ -25,6 +25,7 @@ Single-page café menu with WhatsApp ordering.
 - `resources/views/components/cup-icon.blade.php`: fallback cup icon
 - `public/img/`: logo (`logo.png`), hero (`hero-dog.jpg`), product photos (`menu/`)
 - `docker/Dockerfile`, `docker-compose.yml`: container setup. Avoid changing these unless needed.
+- `docker/backup/`: `backup` service scripts (daily DB + uploads archive into `./backups/`, retention, `restore.sh --yes`)
 
 ## Conventions
 - Edit styles in the existing `<style>` block and reuse the CSS variables.

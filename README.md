@@ -137,7 +137,7 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
 
 ## Changing code
 
-Bind-mounted, so edits show on refresh: `resources/views`, `routes/web.php`, `config/cafe.php`, `config/changelog.php`, `lang/`, `public/img/`, `app/Filament`, `app/Models`, `app/Support`, `app/Providers/Filament`, and the two controllers.
+Bind-mounted, so edits show on refresh: `tests/`, `phpunit.xml`, `resources/views`, `routes/web.php`, `config/cafe.php`, `config/changelog.php`, `lang/`, `public/img/`, `app/Filament`, `app/Models`, `app/Support`, `app/Providers/Filament`, and the two controllers.
 
 Anything else needs a rebuild (new migrations, composer packages, `bootstrap/providers.php`, the Dockerfile):
 
@@ -148,6 +148,21 @@ docker compose up -d --build
 Migrations run automatically on container start (`docker/entrypoint.sh`).
 
 Laravel is pinned to `^13.0` in the Dockerfile so rebuilds can't jump to a major Filament doesn't support yet.
+
+## Tests and CI
+
+```bash
+docker compose exec -u www-data -e HOME=/tmp app php artisan test
+```
+
+36 feature tests in `tests/Feature/` (public page, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, live preview). They run in a few seconds against an in-memory SQLite database, never MySQL:
+
+- `phpunit.xml` forces every test variable with both `<server force="true">` and `<env force="true">`. The container's real `DB_CONNECTION=mysql` lives in `$_SERVER`, which Laravel reads first; with `<env>` alone the tests would run against the live database and `RefreshDatabase` would wipe it.
+- `tests/TestCase.php` checks the configuration Laravel actually booted with, before any trait touches the database, and stops the run unless it's `testing` + `sqlite :memory:`.
+
+Keep both if you change the test setup.
+
+**GitHub Actions** (`.github/workflows/ci.yml`) runs on every push to `main`, on pull requests and on demand. It builds the real Docker image (layers cached between runs), starts the full stack with throwaway secrets, then runs the tests, a smoke test of `/` and `/admin`, and a backup → restore cycle. On failure it prints the container logs.
 
 ## Releasing a version
 

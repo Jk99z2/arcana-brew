@@ -45,6 +45,8 @@ services:
       - ./lang:/var/www/app/lang
       - ./routes/web.php:/var/www/app/routes/web.php
       - ./public/img:/var/www/app/public/img
+      - ./tests:/var/www/app/tests
+      - ./phpunit.xml:/var/www/app/phpunit.xml
       # Admin uploads (photos, logo, favicon). Kept across rebuilds; not dev-only.
       - cafe-storage:/var/www/app/storage/app
     restart: unless-stopped

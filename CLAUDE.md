@@ -33,4 +33,6 @@ Single-page café menu with WhatsApp ordering.
 - Views, config, routes, and the controllers/classes listed in docker-compose.yml are bind-mounted: changes show on refresh.
 - Views read content from `$cafe` (passed by the controller), not `config('cafe.*')`.
 - Anything else needs `docker compose up -d --build`.
+- Tests: `docker compose exec -u www-data -e HOME=/tmp app php artisan test`. They must only ever hit sqlite `:memory:`: keep the `<server force="true">` + `<env force="true">` pairs in `phpunit.xml` and the guard in `tests/TestCase.php::setUpTraits()`. With `<env>` alone, `RefreshDatabase` wiped the live MySQL once (2026-10-10).
+- CI: `.github/workflows/ci.yml` (build image, tests, smoke test, backup/restore).
 - README.md has a Spanish admin guide (Parte 1) and an English developer guide (Part 2); update both when admin features change.

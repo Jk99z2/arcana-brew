@@ -4,11 +4,13 @@ namespace App\Filament\Resources\MenuItems\Schemas;
 
 use App\Models\MenuItem;
 use App\Support\CafeSettings;
+use App\Support\ImageOptimizer;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class MenuItemForm
 {
@@ -43,13 +45,14 @@ class MenuItemForm
                     ->selectablePlaceholder(false),
                 FileUpload::make('image')
                     ->label('Foto')
-                    ->helperText('JPG, PNG o WebP, máximo 8 MB. Sin foto se muestra el ícono de taza.')
+                    ->helperText('JPG, PNG o WebP, máximo 8 MB. Se reduce automáticamente. Sin foto se muestra el ícono de taza.')
                     ->image()
                     ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                     ->maxSize(8192)
                     ->disk('public')
                     ->directory(CafeSettings::UPLOAD_DIR)
-                    ->visibility('public'),
+                    ->visibility('public')
+                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => ImageOptimizer::store($file, 800)),
             ]));
     }
 }

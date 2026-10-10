@@ -15,6 +15,7 @@ Single-page café menu with WhatsApp ordering.
 - `app/Filament/`: admin pages (`Pages/ManageSite.php` = Sitio, `Resources/MenuItems` = Menú, `Resources/Revisions` = Historial, `Pages/Novedades.php`); panel config in `app/Providers/Filament/AdminPanelProvider.php`
 - `app/Filament/Concerns/HasLivePreview.php` + `app/Http/Controllers/PreviewController.php`: Vista previa (draft cached per user, iframe at `/admin/preview`)
 - `app/Support/History.php`: Historial recording/undo and upload cleanup (files are kept while any revision references them)
+- `app/Support/ImageOptimizer.php`: resizes uploads and converts them to WebP (GD + EXIF in the Dockerfile; menu 800 px, hero 1600 px, logo 600 px)
 - `config/changelog.php`: Novedades; the first entry is the app version. Add an entry when a release changes something visible.
 - `app/Models/MenuItem.php`: menu items; model events record history
 - `database/migrations/`: `settings`, `menu_items` and `revisions` tables (run on container start by `docker/entrypoint.sh`)

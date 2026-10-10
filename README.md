@@ -58,7 +58,8 @@ Tiene tres pestañas. Al terminar, presiona **Guardar cambios** (o Ctrl+S). **Ve
 - **Crear producto**: nombre, precio (acepta centavos, ej. `42.50`), descripción, color de tarjeta y foto.
 - **Editar / Borrar** en cada fila.
 - **Cambiar el orden**: presiona el botón de flechas ↑↓ arriba de la tabla y arrastra los productos. El orden es el mismo en la página.
-- Fotos: JPG, PNG o WebP, máximo 8 MB. Sin foto se muestra un ícono de taza. Mejor subirlas ya reducidas (unos 800 px), porque se publican tal cual.
+- Fotos: JPG, PNG o WebP, máximo 8 MB. Sin foto se muestra un ícono de taza.
+- Puedes subir las fotos tal cual salen del teléfono: al guardar se reducen automáticamente (productos a 800 px, portada a 1600 px, logo a 600 px), se giran si el teléfono las guardó de lado y se convierten a WebP, que pesa mucho menos. Una foto de 4 MB queda en unos 30–100 KB.
 
 ## Historial
 
@@ -108,6 +109,8 @@ docker compose exec app php artisan route:list
 docker compose exec app php artisan view:clear
 ```
 
+`exec` runs as root. Prefer `docker compose exec -u www-data -e HOME=/tmp app php artisan …` for commands that write files; the container also re-owns `storage/` to `www-data` on every start, so `docker compose restart app` fixes any permission errors.
+
 ## How it fits together
 
 ```
@@ -125,6 +128,7 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
 - **History** (`App\Support\History`, `revisions` table): records `{field: [old, new]}` for every settings save and product create/update/delete (sort-only updates are skipped). `undo()` applies the old side and records itself as `restored`. Keeps the newest 300 revisions.
 - **Uploads** go to the `public` disk under `cafe/`. A file is deleted only when neither the live site nor any kept revision references it, so undoing a photo change brings the photo back.
 - **Live preview** (`App\Filament\Concerns\HasLivePreview`): fields are `live(debounce: 600)`; on each change the page caches its draft per user (`arcana-preview:{id}`, 2 h) and dispatches `arcana-preview-refresh`, which reloads the iframe (`resources/views/filament/live-preview.blade.php`). Fresh uploads are previewed through Livewire's signed temporary URL.
+- **Photo optimization** (`App\Support\ImageOptimizer`, PHP's GD + EXIF extensions): admin uploads are saved through `saveUploadedFileUsing()`, which applies the EXIF rotation, scales the longest side down (menu 800 px, hero 1600 px, logo 600 px) and re-encodes as WebP (quality 82, keeps transparency). Files GD can't handle, or above 50 MP (memory guard; `memory_limit=512M`), are stored unchanged. The favicon is never converted.
 - **Spanish UI**: `APP_LOCALE=es` (Filament ships Spanish), plus `lang/es/validation.php` for Laravel's validation messages.
 
 ## Changing code

@@ -5,6 +5,16 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.4.0',
+        'date'    => '2026-10-10',
+        'title'   => 'Fotos más ligeras',
+        'items'   => [
+            'Las fotos que subes se reducen y se convierten a WebP automáticamente: la página carga mucho más rápido en el teléfono.',
+            'Las fotos tomadas con el teléfono de lado se enderezan solas.',
+            'Puedes subir las fotos directo del teléfono, sin reducirlas antes.',
+        ],
+    ],
+    [
         'version' => '1.3.0',
         'date'    => '2026-10-10',
         'title'   => 'Historial, vista previa y novedades',

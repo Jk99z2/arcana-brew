@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Concerns\HasLivePreview;
 use App\Support\CafeSettings;
+use App\Support\ImageOptimizer;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\ColorPicker;
@@ -20,6 +21,7 @@ use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /** Business info, hero and palette. Stored by App\Support\CafeSettings. */
 class ManageSite extends Page
@@ -114,7 +116,7 @@ class ManageSite extends Page
                 $this->socialField('tiktok', 'TikTok'),
             ])),
             Grid::make(2)->schema(static::livePreviewFields([
-                $this->imageField('logo', 'Logo')
+                $this->imageField('logo', 'Logo', 600)
                     ->helperText('PNG con fondo transparente recomendado. Sin logo se muestra el nombre en texto.'),
                 FileUpload::make('favicon')->label('Ícono de la pestaña (favicon)')
                     ->helperText('PNG cuadrado (ej. 64×64) o ICO, máximo 512 KB.')
@@ -134,7 +136,7 @@ class ManageSite extends Page
                 Textarea::make('hero_title')->label('Título')->required()->maxLength(120)->rows(2)->columnSpanFull()
                     ->helperText('Cada salto de línea aquí es un salto de línea en la página.'),
                 Textarea::make('hero_text')->label('Párrafo')->maxLength(600)->rows(3)->columnSpanFull(),
-                $this->imageField('hero_image', 'Imagen de portada')
+                $this->imageField('hero_image', 'Imagen de portada', 1600)
                     ->helperText('Sin imagen se usa el perrito original. Recorta los bordes vacíos y que el sujeto mire a la izquierda: la imagen sale por el borde derecho.')
                     ->columnSpanFull(),
             ])),
@@ -170,13 +172,15 @@ class ManageSite extends Page
             ->helperText('Vacío oculta el ícono.');
     }
 
-    private function imageField(string $name, string $label): FileUpload
+    /** Photos are scaled down to $maxSize px and converted to WebP on save (see ImageOptimizer). */
+    private function imageField(string $name, string $label, int $maxSize): FileUpload
     {
         return FileUpload::make($name)->label($label)
             ->image()
             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
             ->maxSize(8192)
-            ->disk('public')->directory(CafeSettings::UPLOAD_DIR)->visibility('public');
+            ->disk('public')->directory(CafeSettings::UPLOAD_DIR)->visibility('public')
+            ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => ImageOptimizer::store($file, $maxSize));
     }
 
     protected function previewDraft(): array

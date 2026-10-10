@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Providers\Filament;
+
+use App\Filament\Pages\ManageSite;
+use App\Filament\Pages\Novedades;
+use App\Http\Controllers\PreviewController;
+use App\Support\CafeSettings;
+use Filament\Http\Middleware\Authenticate;
+use Filament\Http\Middleware\AuthenticateSession;
+use Filament\Http\Middleware\DisableBladeIconComponents;
+use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Panel;
+use Filament\PanelProvider;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
+
+class AdminPanelProvider extends PanelProvider
+{
+    public function panel(Panel $panel): Panel
+    {
+        return $panel
+            ->default()
+            ->id('admin')
+            ->path('admin')
+            ->login()
+            ->brandName(fn () => app(CafeSettings::class)->formState()['name'].' · Admin')
+            // Fixed brand green so the admin stays readable whatever palette is chosen for the site
+            ->colors([
+                // Brand green #264429 at 700; Color::hex() alone renders buttons pale
+                'primary' => [
+                    50 => '#EEF5EF', 100 => '#D7E8DA', 200 => '#B2D1B8', 300 => '#84B18D', 400 => '#5A8F64',
+                    500 => '#3E744A', 600 => '#2F5C38', 700 => '#264429', 800 => '#1F3922', 900 => '#1A301D', 950 => '#0D1A0F',
+                ],
+            ])
+            ->homeUrl(fn () => ManageSite::getUrl())
+            ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
+            ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
+            // Vista previa iframe (see App\Filament\Concerns\HasLivePreview)
+            ->authenticatedRoutes(function () {
+                Route::get('preview', PreviewController::class)->name('preview');
+            })
+            // Current version under the navigation, linking to Novedades
+            ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => Blade::render(
+                '<a href="{{ $url }}" class="arcana-version">Versión {{ $version }}</a>'
+                .'<style>.arcana-version{display:block;margin:1rem .75rem 0;font-size:.75rem;color:rgb(107 114 128);text-decoration:none}.arcana-version:hover{text-decoration:underline}</style>',
+                ['url' => Novedades::getUrl(), 'version' => config('changelog.0.version')],
+            ))
+            ->middleware([
+                EncryptCookies::class,
+                AddQueuedCookiesToResponse::class,
+                StartSession::class,
+                AuthenticateSession::class,
+                ShareErrorsFromSession::class,
+                PreventRequestForgery::class,
+                SubstituteBindings::class,
+                DisableBladeIconComponents::class,
+                DispatchServingFilamentEvent::class,
+            ])
+            ->authMiddleware([
+                Authenticate::class,
+            ]);
+    }
+}

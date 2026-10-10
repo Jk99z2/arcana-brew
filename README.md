@@ -1,0 +1,173 @@
+# Arcana Brew
+
+Página de menú de Arcana Brew con pedidos por WhatsApp y panel de administración.
+Menu page for Arcana Brew with WhatsApp ordering and an admin panel.
+
+- **Parte 1 – Guía del panel** (español): para quien administra el café.
+- **Part 2 – Developer guide** (English): setup, architecture, operations.
+
+Versión actual: ver `config/changelog.php` o **Novedades** en el panel.
+
+---
+
+# Parte 1 – Guía del panel
+
+El panel está en **/admin** (en este equipo: http://localhost:8080/admin). Entra con tu correo y contraseña.
+Si no tienes usuario, pídeselo a quien instaló el sitio.
+
+En el menú lateral hay cuatro secciones:
+
+| Sección | Para qué sirve |
+| --- | --- |
+| **Sitio** | Datos del negocio, portada y colores |
+| **Menú** | Productos, precios y fotos |
+| **Historial** | Ver y deshacer cambios |
+| **Novedades** | Qué hay de nuevo en cada versión del sitio |
+
+## Vista previa
+
+En **Sitio** y al crear o editar un producto, a la derecha aparece la **Vista previa**: la página tal como se verá, actualizada mientras escribes.
+
+- **Escritorio / Teléfono** cambia el tamaño de la vista previa.
+- Arriba dice «Vista previa · sin guardar»: **nada se publica hasta que presiones Guardar**. Si sales sin guardar, el sitio no cambia.
+- En pantallas angostas la vista previa aparece debajo del formulario.
+
+## Sitio
+
+Tiene tres pestañas. Al terminar, presiona **Guardar cambios** (o Ctrl+S). **Ver sitio** abre la página pública en otra pestaña.
+
+**Negocio**
+- **Nombre del negocio**: aparece en el logo de texto y en el mensaje de WhatsApp.
+- **Título de la página**: el texto de la pestaña del navegador y el que muestra Google.
+- **WhatsApp para pedidos**: código de país y número, solo dígitos (ej. `523141234567`). Aquí llegan los pedidos.
+- **Nosotros**, **Dirección**, **Lema**, **Símbolo de moneda**.
+- **Instagram, Facebook, TikTok**: enlaces completos (`https://…`). Si dejas uno vacío, su ícono no aparece.
+- **Logo**: PNG con fondo transparente. Sin logo se muestra el nombre en letras.
+- **Ícono de la pestaña (favicon)**: PNG cuadrado (ej. 64×64) o ICO.
+
+**Portada**
+- **Título**: cada salto de línea (Enter) es un salto de línea en la página.
+- **Imagen de portada**: si la quitas, vuelve el perrito original. La imagen sale por el borde derecho de la pantalla, así que funciona mejor recortada (sin bordes vacíos) y con el sujeto mirando a la izquierda.
+
+**Colores**
+- 14 colores que usa toda la página. Haz clic en el círculo para elegir o escribe el código (ej. `#264429`).
+- **Original** junto a cada color lo regresa al color de fábrica.
+
+## Menú
+
+- **Crear producto**: nombre, precio (acepta centavos, ej. `42.50`), descripción, color de tarjeta y foto.
+- **Editar / Borrar** en cada fila.
+- **Cambiar el orden**: presiona el botón de flechas ↑↓ arriba de la tabla y arrastra los productos. El orden es el mismo en la página.
+- Fotos: JPG, PNG o WebP, máximo 8 MB. Sin foto se muestra un ícono de taza. Mejor subirlas ya reducidas (unos 800 px), porque se publican tal cual.
+
+## Historial
+
+Cada vez que alguien guarda algo en Sitio o en el Menú queda un registro: **cuándo**, **quién**, **qué** y **qué campos** cambiaron. La lista se actualiza sola.
+
+- **Ver** muestra el valor de antes y el de después (las fotos y colores se ven como imagen).
+- **Deshacer** regresa los valores de antes de ese cambio. Deshacer también queda registrado, así que se puede deshacer a su vez.
+  - Si deshaces la creación de un producto, se borra. Si deshaces un borrado, el producto vuelve en su lugar.
+- El historial guarda los **300 cambios más recientes**.
+- Cambiar el orden del menú no aparece en el historial.
+
+## Novedades
+
+La lista de versiones del sitio y lo que trajo cada una. El número de la versión actual está debajo del menú lateral.
+
+---
+
+# Part 2 – Developer guide
+
+Laravel 13 + PHP 8.4 on Apache, MySQL 8.4, Filament 5 admin, all in Docker Compose. No Node/Vite build: the public page's CSS and JS are inline in the Blade views, and Filament ships prebuilt assets.
+
+## First run
+
+```bash
+cp .env.example .env
+# Set DB_PASSWORD and DB_ROOT_PASSWORD in .env (any long random strings), then:
+docker compose build
+docker compose run --rm --no-deps app php artisan key:generate --show
+# Copy the printed "base64:..." value into APP_KEY in .env, then:
+docker compose up -d
+docker compose exec app php artisan make:filament-user   # needs a real terminal (it prompts)
+```
+
+Open http://localhost:8080 and http://localhost:8080/admin.
+
+`make:filament-user` prompts interactively, so it fails without a TTY (CI, scripts, Claude Code's `!`). There, pass `--name`, `--email` and `--password`, and change the password afterwards from the profile menu.
+
+## Everyday commands
+
+```bash
+docker compose up -d                    # start
+docker compose down                     # stop and remove containers (data volumes stay)
+docker compose logs -f app              # follow logs
+docker compose restart app              # needed if a mounted file stops refreshing
+docker compose exec app sh              # shell inside the container
+docker compose exec app php artisan route:list
+docker compose exec app php artisan view:clear
+```
+
+## How it fits together
+
+```
+Public page  GET /  → MenuController → CafeSettings::all() → home.blade.php
+Admin        /admin → Filament panel (AdminPanelProvider)
+               Sitio      Pages/ManageSite      → CafeSettings::save()  ─┐
+               Menú       Resources/MenuItems   → MenuItem model events ─┼→ History (revisions table)
+               Historial  Resources/Revisions   → History::undo()       ─┘
+               Novedades  Pages/Novedades       ← config/changelog.php
+Preview      GET /admin/preview → PreviewController: home.blade.php with the unsaved draft
+```
+
+- **`App\Support\CafeSettings`**: defaults from `config/cafe.php` merged with the `settings` table (key/value JSON). `all()` returns what the views need; `resolve()` does the same for any state, which is how the preview renders unsaved values. Colors are re-validated as hex before reaching the `<style>` block.
+- **`menu_items`** table, `App\Models\MenuItem`. The menu in `config/cafe.php` only seeds it on the first migration.
+- **History** (`App\Support\History`, `revisions` table): records `{field: [old, new]}` for every settings save and product create/update/delete (sort-only updates are skipped). `undo()` applies the old side and records itself as `restored`. Keeps the newest 300 revisions.
+- **Uploads** go to the `public` disk under `cafe/`. A file is deleted only when neither the live site nor any kept revision references it, so undoing a photo change brings the photo back.
+- **Live preview** (`App\Filament\Concerns\HasLivePreview`): fields are `live(debounce: 600)`; on each change the page caches its draft per user (`arcana-preview:{id}`, 2 h) and dispatches `arcana-preview-refresh`, which reloads the iframe (`resources/views/filament/live-preview.blade.php`). Fresh uploads are previewed through Livewire's signed temporary URL.
+- **Spanish UI**: `APP_LOCALE=es` (Filament ships Spanish), plus `lang/es/validation.php` for Laravel's validation messages.
+
+## Changing code
+
+Bind-mounted, so edits show on refresh: `resources/views`, `routes/web.php`, `config/cafe.php`, `config/changelog.php`, `lang/`, `public/img/`, `app/Filament`, `app/Models`, `app/Support`, `app/Providers/Filament`, and the two controllers.
+
+Anything else needs a rebuild (new migrations, composer packages, `bootstrap/providers.php`, the Dockerfile):
+
+```bash
+docker compose up -d --build
+```
+
+Migrations run automatically on container start (`docker/entrypoint.sh`).
+
+Laravel is pinned to `^13.0` in the Dockerfile so rebuilds can't jump to a major Filament doesn't support yet.
+
+## Releasing a version
+
+Add an entry at the top of `config/changelog.php` (version, date, title, items in Spanish). The first entry is the version shown in the admin; **Novedades** lists them all. Use semver: new features bump the minor version, fixes the patch.
+
+## Data and backups
+
+Two named volumes survive rebuilds and `docker compose down`; `docker compose down -v` deletes them:
+
+- `db-data`: MySQL (menu, settings, history, admin users)
+- `cafe-storage`: uploaded photos, logo and favicon
+
+```bash
+docker compose exec db sh -c 'mysqldump --no-tablespaces -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' > arcana-db.sql
+docker run --rm -v arcana-brew_cafe-storage:/data -v "$PWD":/backup alpine tar czf /backup/cafe-storage.tgz -C /data .
+```
+
+Restore:
+
+```bash
+docker compose exec -T db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < arcana-db.sql
+docker run --rm -v arcana-brew_cafe-storage:/data -v "$PWD":/backup alpine tar xzf /backup/cafe-storage.tgz -C /data
+```
+
+## Production notes
+
+- Set `APP_ENV=production` and `APP_DEBUG=false` in `.env`.
+- Remove the dev bind mounts from `volumes:` in `docker-compose.yml` so the image is self-contained, but keep the `cafe-storage` line.
+- Keep the `db-data` volume, and use strong `DB_PASSWORD` / `DB_ROOT_PASSWORD` values. MySQL is not published outside Docker.
+- Every admin user has full access (`User::canAccessPanel()` returns true); only create accounts for people who should edit the site.
+- Put the app behind a reverse proxy with HTTPS.

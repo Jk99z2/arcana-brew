@@ -1,0 +1,5 @@
+.env
+
+# Backups created by the README commands (contain site data and password hashes)
+arcana-db.sql
+cafe-storage.tgz

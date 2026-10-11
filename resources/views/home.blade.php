@@ -1,39 +1,12 @@
 @extends('layouts.app')
 
+@push('head')
+    <script type="application/ld+json">{!! \App\Support\StructuredData::encode(\App\Support\StructuredData::home($cafe)) !!}</script>
+@endpush
+
 @section('content')
 
-@php
-    // Text logo when no image logo is set: "Arcana Brew" -> ARCANA<br>BREW
-    $wordmark = collect(explode(' ', mb_strtoupper($cafe['name'])))->map(fn ($w) => e($w))->implode('<br>');
-@endphp
-
-{{-- Header --}}
-<header class="site-header">
-    <div class="container">
-        <a href="#inicio" class="logo">
-            @if ($cafe['logo'])
-                <img src="{{ asset($cafe['logo']) }}" alt="{{ $cafe['name'] }}">
-            @else
-                {!! $wordmark !!}
-            @endif
-        </a>
-
-        <nav class="nav">
-            <a href="#inicio" class="active">Inicio</a>
-            <a href="#menu">Menú</a>
-            <a href="#nosotros">Nosotros</a>
-            <a href="#contacto">Contacto</a>
-        </nav>
-
-        <div class="tagline">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 9h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/>
-                <path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16"/>
-            </svg>
-            {{ $cafe['tagline'] }}
-        </div>
-    </div>
-</header>
+@include('partials.site-header', ['onHome' => true])
 
 {{-- Hero --}}
 <section class="hero" id="inicio">
@@ -52,8 +25,15 @@
         </div>
 
         {{-- Hero illustration (editable in /admin; default is the chihuahua with a mug on its head) --}}
-        <div class="hero__art" aria-hidden="true">
-            <img src="{{ asset($cafe['hero_image']) }}" alt="" loading="eager">
+        <div class="hero__art" @if (blank($cafe['hero_alt'])) aria-hidden="true" @endif>
+            <picture>
+                @if ($cafe['hero_webp'])
+                    <source srcset="{{ asset($cafe['hero_webp']) }}" type="image/webp">
+                @endif
+                <img src="{{ asset($cafe['hero_image']) }}" alt="{{ $cafe['hero_alt'] }}"
+                     @if ($cafe['hero_size']) width="{{ $cafe['hero_size'][0] }}" height="{{ $cafe['hero_size'][1] }}" @endif
+                     loading="eager" fetchpriority="high" decoding="async">
+            </picture>
         </div>
     </div>
 </section>
@@ -63,60 +43,80 @@
     <div class="container">
         <div class="section-head">
             <div>
-                <span class="eyebrow">Nuestro menú</span>
-                <h2>Café, siempre<br>una buena idea</h2>
+                @if (filled($cafe['menu_eyebrow']))
+                    <span class="eyebrow">{{ $cafe['menu_eyebrow'] }}</span>
+                @endif
+                <h2>{!! nl2br(e($cafe['menu_title']), false) !!}</h2>
             </div>
-            <p>Desde clásicos hasta especialidades, tenemos algo para cada gusto.</p>
+            <p>{{ $cafe['menu_text'] }}</p>
         </div>
 
-        <div class="menu-grid">
-            @foreach ($cafe['menu'] as $item)
-                <article class="menu-card tone-{{ $item['tone'] ?? 'crema' }}"
-                         data-id="{{ $item['id'] }}"
-                         data-name="{{ $item['name'] }}"
-                         data-price="{{ $item['price'] }}">
+        @foreach ($cafe['menu_groups'] as $category => $items)
+            {{-- Products without a category get no heading --}}
+            @if ((string) $category !== '')
+                <h3 class="menu-category">{{ $category }}</h3>
+            @endif
+            <div class="menu-grid">
+                @foreach ($items as $item)
+                    <article class="menu-card tone-{{ $item['tone'] ?? 'crema' }} @unless ($item['available']) is-soldout @endunless"
+                             data-id="{{ $item['id'] }}"
+                             data-name="{{ $item['name'] }}"
+                             data-price="{{ $item['price'] }}">
 
-                    <div class="menu-card__media">
-                        @if (!empty($item['image']))
-                            <img src="{{ asset($item['image']) }}" alt="{{ $item['name'] }}" loading="lazy">
-                        @else
-                            <x-cup-icon />
-                        @endif
-                    </div>
-
-                    <h3>{{ $item['name'] }}</h3>
-                    <p>{{ $item['description'] }}</p>
-
-                    <div class="menu-card__foot">
-                        <span class="price">{{ $cafe['currency'] }}{{ number_format($item['price'], fmod($item['price'], 1) ? 2 : 0) }}</span>
-                        <div class="stepper">
-                            <button type="button" data-minus aria-label="Quitar uno" disabled>−</button>
-                            <span data-qty>0</span>
-                            <button type="button" data-plus aria-label="Agregar uno">+</button>
+                        <div class="menu-card__media">
+                            @if (!empty($item['image']))
+                                <img src="{{ asset($item['image']) }}" alt="{{ $item['name'] }}" loading="lazy">
+                            @else
+                                <x-cup-icon />
+                            @endif
                         </div>
-                    </div>
-                </article>
-            @endforeach
-        </div>
+
+                        <h3>{{ $item['name'] }}</h3>
+                        <p>{{ $item['description'] }}</p>
+
+                        <div class="menu-card__foot">
+                            <span class="price">{{ $cafe['currency'] }}{{ number_format($item['price'], fmod($item['price'], 1) ? 2 : 0) }}</span>
+                            @if ($item['available'])
+                                <div class="stepper">
+                                    <button type="button" data-minus aria-label="Quitar uno" disabled>−</button>
+                                    <span data-qty>0</span>
+                                    <button type="button" data-plus aria-label="Agregar uno">+</button>
+                                </div>
+                            @else
+                                <span class="soldout">Agotado</span>
+                            @endif
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+        @endforeach
     </div>
 </section>
 
 {{-- Perks strip --}}
 <section class="strip">
     <div class="container">
+        @if (filled($cafe['perk_1']))
         <div class="perk">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><ellipse cx="12" cy="12" rx="6" ry="8"/><path d="M12 6v12"/></svg>
-            Café de especialidad
+            {{ $cafe['perk_1'] }}
         </div>
+        @endif
+        @if (filled($cafe['perk_2']))
         <div class="perk">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 19c0-8 6-13 14-14-1 8-6 14-14 14z"/><path d="M5 19l8-8"/></svg>
-            Ingredientes de calidad
+            {{ $cafe['perk_2'] }}
         </div>
+        @endif
+        @if (filled($cafe['perk_3']))
         <div class="perk">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
-            Hecho con pasión
+            {{ $cafe['perk_3'] }}
         </div>
-        <div class="sticker">Nos vemos<br>en una taza</div>
+        @endif
+        @if (filled($cafe['sticker']))
+            <div class="sticker">{!! nl2br(e($cafe['sticker']), false) !!}</div>
+        @endif
     </div>
 </section>
 
@@ -128,44 +128,7 @@
     </div>
 </section>
 
-{{-- Footer / contact --}}
-<footer class="site-footer" id="contacto">
-    <div class="container">
-        <div class="logo">
-            @if ($cafe['logo'])
-                <img src="{{ asset($cafe['logo']) }}" alt="{{ $cafe['name'] }}" style="height:40px">
-            @else
-                {!! $wordmark !!}
-            @endif
-        </div>
-
-        <div class="socials">
-            @if ($cafe['socials']['instagram'])
-            <a href="{{ $cafe['socials']['instagram'] }}" target="_blank" rel="noopener" aria-label="Instagram">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6" fill="currentColor"/></svg>
-            </a>
-            @endif
-            @if ($cafe['socials']['facebook'])
-            <a href="{{ $cafe['socials']['facebook'] }}" target="_blank" rel="noopener" aria-label="Facebook">
-                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 8h3V4h-3a4 4 0 0 0-4 4v2H7v4h3v8h4v-8h3l1-4h-4V8z"/></svg>
-            </a>
-            @endif
-            @if ($cafe['socials']['tiktok'])
-            <a href="{{ $cafe['socials']['tiktok'] }}" target="_blank" rel="noopener" aria-label="TikTok">
-                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 3c.3 2.6 2 4.6 5 4.8v3.4c-1.8 0-3.4-.6-5-1.6V16a6 6 0 1 1-6-6h.6v3.5a2.5 2.5 0 1 0 1.9 2.4V3H16z"/></svg>
-            </a>
-            @endif
-        </div>
-
-        <div class="address">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
-            <div>
-                {{ $cafe['address'] }}<br>
-                <small>{{ $cafe['address_note'] }}</small>
-            </div>
-        </div>
-    </div>
-</footer>
+@include('partials.site-footer')
 
 @if (! empty($preview))
     {{-- Shown only inside the admin's Vista previa --}}
@@ -175,7 +138,7 @@
 {{-- Floating cart bar --}}
 <div class="cart-bar" id="cart-bar" hidden>
     <div class="cart-bar__info">
-        <span id="cart-count">0</span> artículos
+        <span id="cart-count">0</span> <span id="cart-count-label">artículos</span>
         <small>Total <span data-cart-total>$0</span></small>
     </div>
     <button type="button" id="open-cart">Ver pedido</button>
@@ -224,6 +187,7 @@
     const drawer     = document.getElementById('cart-drawer');
     const list       = document.getElementById('cart-list');
     const countEl    = document.getElementById('cart-count');
+    const countLabel = document.getElementById('cart-count-label');
     const totalEls   = document.querySelectorAll('[data-cart-total]');
     const sendBtn    = document.getElementById('send-order');
     const nameInput  = document.getElementById('customer-name');
@@ -239,7 +203,7 @@
 
     function render() {
         // Card steppers
-        document.querySelectorAll('.menu-card').forEach(card => {
+        document.querySelectorAll('.menu-card:not(.is-soldout)').forEach(card => {
             const q = qtyOf(card.dataset.id);
             card.querySelector('[data-qty]').textContent = q;
             card.querySelector('[data-minus]').disabled = q === 0;
@@ -250,6 +214,7 @@
         cart.forEach(i => { units += i.qty; total += i.qty * i.price; });
 
         countEl.textContent = units;
+        countLabel.textContent = units === 1 ? 'artículo' : 'artículos';
         totalEls.forEach(el => el.textContent = money(total));
         bar.hidden = units === 0;
         sendBtn.disabled = units === 0;
@@ -295,7 +260,7 @@
     }
 
     // Wire up menu cards
-    document.querySelectorAll('.menu-card').forEach(card => {
+    document.querySelectorAll('.menu-card:not(.is-soldout)').forEach(card => {
         const item = {
             id: card.dataset.id,
             name: card.dataset.name,

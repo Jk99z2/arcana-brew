@@ -3,7 +3,7 @@ FROM php:8.4-apache
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git unzip libzip-dev libonig-dev libicu-dev \
     && docker-php-ext-install zip mbstring bcmath intl pdo_mysql \
-    && a2enmod rewrite \
+    && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -24,6 +24,14 @@ RUN apt-get update \
     && docker-php-ext-install gd exif \
     && rm -rf /var/lib/apt/lists/*
 
+# Laravel Dusk for the browser tests (tests/Browser, phpunit.dusk.xml). Dev-only package; the
+# browser itself runs in the selenium service of the "dusk" compose profile, not in this image.
+# Auto-discovery is OFF: DuskServiceProvider registers /_dusk/login/{id} (log in as anyone) in
+# every non-production environment. bootstrap/providers.php only loads it when APP_ENV=dusk.
+RUN composer require --dev "laravel/dusk:^8.7" --no-interaction --no-ansi \
+    && composer config extra.laravel.dont-discover --json '["laravel/dusk"]' \
+    && composer dump-autoload --no-interaction --no-ansi
+
 # 2) Apache serves the Laravel /public folder
 COPY docker/apache/000-default.conf /etc/apache2/sites-available/000-default.conf
 
@@ -37,11 +45,15 @@ COPY lang/ lang/
 COPY routes/web.php routes/web.php
 COPY resources/ resources/
 COPY public/img/ public/img/
+COPY public/assets/ public/assets/
+COPY public/favicon.ico public/favicon.ico
 
 # 4) Admin uploads: allow phone-sized photos, serve storage/app/public at /storage,
-#    and publish Filament's prebuilt CSS/JS (no Node build)
+#    and publish Filament's prebuilt CSS/JS (no Node build). The skeleton's static robots.txt
+#    is removed: Laravel generates it (App\Http\Controllers\SeoController).
 RUN printf "upload_max_filesize=10M\npost_max_size=64M\nmemory_limit=512M\n" > /usr/local/etc/php/conf.d/uploads.ini \
     && php artisan storage:link \
+    && rm -f public/robots.txt \
     && php artisan filament:assets
 
 RUN chown -R www-data:www-data storage bootstrap/cache

@@ -35,18 +35,25 @@ services:
       # Anything else (migrations, composer packages) is baked into the image at build time.
       - ./app/Http/Controllers/MenuController.php:/var/www/app/app/Http/Controllers/MenuController.php
       - ./app/Http/Controllers/PreviewController.php:/var/www/app/app/Http/Controllers/PreviewController.php
+      - ./app/Http/Controllers/PageController.php:/var/www/app/app/Http/Controllers/PageController.php
+      - ./app/Http/Controllers/SeoController.php:/var/www/app/app/Http/Controllers/SeoController.php
+      - ./app/Http/Middleware:/var/www/app/app/Http/Middleware
       - ./app/Filament:/var/www/app/app/Filament
       - ./app/Models:/var/www/app/app/Models
       - ./app/Providers/Filament:/var/www/app/app/Providers/Filament
       - ./app/Support:/var/www/app/app/Support
       - ./resources/views:/var/www/app/resources/views
+      - ./resources/legal:/var/www/app/resources/legal
       - ./config/cafe.php:/var/www/app/config/cafe.php
       - ./config/changelog.php:/var/www/app/config/changelog.php
       - ./lang:/var/www/app/lang
       - ./routes/web.php:/var/www/app/routes/web.php
       - ./public/img:/var/www/app/public/img
+      - ./public/assets:/var/www/app/public/assets
+      - ./public/favicon.ico:/var/www/app/public/favicon.ico
       - ./tests:/var/www/app/tests
       - ./phpunit.xml:/var/www/app/phpunit.xml
+      - ./phpunit.mysql.xml:/var/www/app/phpunit.mysql.xml
       # Admin uploads (photos, logo, favicon). Kept across rebuilds; not dev-only.
       - cafe-storage:/var/www/app/storage/app
     restart: unless-stopped
@@ -93,6 +100,72 @@ services:
       db:
         condition: service_healthy
     restart: unless-stopped
+
+  # --- Browser tests (Laravel Dusk), off by default: docker compose --profile dusk up -d ---
+  # A separate copy of the app on a throwaway SQLite file. It has no access to MySQL or to the
+  # real uploads, so browser tests can never touch production data (tests/DuskTestCase.php
+  # also refuses to run on anything but dusk.sqlite).
+  app-dusk:
+    extends: app
+    profiles: [dusk]
+    container_name: arcana-brew-dusk
+    ports: !reset []
+    depends_on: !reset {}
+    restart: "no"
+    command: ["sh", "-c", "touch storage/dusk.sqlite && exec cafe-entrypoint"]
+    environment:
+      APP_ENV: dusk
+      APP_DEBUG: "true"
+      APP_URL: http://app-dusk
+      CAFE_WHATSAPP: "523141234567"
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /var/www/app/storage/dusk.sqlite
+      DB_HOST: ""
+      # Blank the inherited MySQL credentials: this container shares the network with db
+      DB_USERNAME: ""
+      DB_PASSWORD: ""
+      DUSK_DRIVER_URL: http://selenium:4444/wd/hub
+    volumes:
+      - ./phpunit.dusk.xml:/var/www/app/phpunit.dusk.xml
+      # Replaces the inherited cafe-storage mount (same target): never the real uploads
+      - type: tmpfs
+        target: /var/www/app/storage/app
+
+  selenium:
+    # Chromium + ChromeDriver 152; pinned by digest so CI and local runs use the same browser
+    image: selenium/standalone-chromium@sha256:08fd293648e126275782c616a61f4ee1d90cf413b1972ebc35dbd054d6789f55
+    profiles: [dusk]
+    container_name: arcana-brew-selenium
+    shm_size: 2gb
+    restart: "no"
+    # Answers HTTP before the browser is usable; `up --wait` waits for "ready": true
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:4444/status | grep -q '\"ready\": *true'"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
+
+  # --- Feature tests on MySQL, off by default: docker compose --profile test-mysql up -d mysql-test ---
+  # Throwaway server (data in memory) with fixed, non-secret test credentials. Never the db service:
+  # tests/TestCase.php only accepts host mysql-test + database arcana_test.
+  mysql-test:
+    image: mysql:8.4
+    profiles: [test-mysql]
+    container_name: arcana-brew-mysql-test
+    environment:
+      MYSQL_DATABASE: arcana_test
+      MYSQL_USER: arcana_test
+      MYSQL_PASSWORD: arcana_test
+      MYSQL_ROOT_PASSWORD: arcana_test_root
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uarcana_test -parcana_test --silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    restart: "no"
 
 volumes:
   cafe-storage:

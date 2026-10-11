@@ -27,14 +27,20 @@ class History
         'currency' => 'Moneda', 'whatsapp' => 'WhatsApp', 'address' => 'Dirección', 'address_note' => 'Texto bajo la dirección',
         'socials.instagram' => 'Instagram', 'socials.facebook' => 'Facebook', 'socials.tiktok' => 'TikTok',
         'hero_eyebrow' => 'Portada: texto pequeño', 'hero_title' => 'Portada: título', 'hero_text' => 'Portada: párrafo',
-        'hero_button' => 'Portada: botón', 'hero_image' => 'Portada: imagen', 'logo' => 'Logo', 'favicon' => 'Ícono de pestaña',
+        'hero_button' => 'Portada: botón',
+        'menu_eyebrow' => 'Menú: texto pequeño', 'menu_title' => 'Menú: título', 'menu_text' => 'Menú: texto',
+        'perk_1' => 'Franja: texto 1', 'perk_2' => 'Franja: texto 2', 'perk_3' => 'Franja: texto 3', 'sticker' => 'Franja: sticker', 'hero_image' => 'Portada: imagen', 'logo' => 'Logo', 'favicon' => 'Ícono de pestaña',
+        'share_image' => 'Imagen para compartir', 'hero_alt' => 'Portada: descripción de la imagen',
+        'legal_name' => 'Legal: responsable', 'legal_email' => 'Legal: correo',
+        'privacy_text' => 'Aviso de privacidad', 'terms_text' => 'Términos y condiciones', 'hours' => 'Horario', 'maps_url' => 'Enlace de Google Maps',
         'description' => 'Descripción', 'price' => 'Precio', 'tone' => 'Color de tarjeta', 'image' => 'Foto',
+        'available' => 'Disponible', 'category' => 'Categoría',
     ];
 
     /** Fields holding a path on the "public" disk */
-    public const FILE_FIELDS = ['hero_image', 'logo', 'favicon', 'image'];
+    public const FILE_FIELDS = ['hero_image', 'logo', 'favicon', 'share_image', 'image'];
 
-    private const PRODUCT_FIELDS = ['name', 'description', 'price', 'tone', 'image'];
+    private const PRODUCT_FIELDS = ['name', 'description', 'price', 'tone', 'image', 'available', 'category'];
 
     /** Set while undo() runs so the resulting product change is labelled as an undo */
     private static bool $undoing = false;
@@ -166,6 +172,12 @@ class History
         if (isset($snap['price'])) {
             $snap['price'] = number_format((float) $snap['price'], 2, '.', '');
         }
+        if (array_key_exists('available', $snap)) {
+            $snap['available'] = (bool) $snap['available'];
+        }
+        if (array_key_exists('category', $snap)) {
+            $snap['category'] = filled($snap['category']) ? $snap['category'] : null;
+        }
 
         return $snap;
     }
@@ -205,7 +217,7 @@ class History
     /** @return array<string, true> */
     private static function referencedFiles(): array
     {
-        $paths = Arr::only(app(CafeSettings::class)->formState(), ['hero_image', 'logo', 'favicon']);
+        $paths = Arr::only(app(CafeSettings::class)->formState(), CafeSettings::FILES);
         $paths = [...array_values($paths), ...MenuItem::pluck('image')->all()];
 
         DB::table('revisions')->orderBy('id')->select('changes')->each(function ($row) use (&$paths) {
@@ -216,6 +228,16 @@ class History
                 }
             }
         });
+
+        // A favicon is a set: its master path plus the generated sizes next to it
+        $settings = DB::table('revisions')->where('subject', 'sitio')->pluck('changes')
+            ->flatMap(fn ($changes) => (array) (json_decode($changes, true)['favicon'] ?? []));
+        $favicons = $settings->push(app(CafeSettings::class)->formState()['favicon'])->filter(fn ($p) => is_string($p) && str_ends_with($p, '.png'));
+        foreach ($favicons as $master) {
+            foreach (ImageOptimizer::FAVICON_SIZES as $size) {
+                $paths[] = CafeSettings::faviconVariant($master, $size);
+            }
+        }
 
         return array_fill_keys(array_filter($paths, 'is_string'), true);
     }

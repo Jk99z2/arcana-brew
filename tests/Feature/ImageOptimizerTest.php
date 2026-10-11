@@ -105,6 +105,23 @@ class ImageOptimizerTest extends TestCase
         $this->assertSame([400, 300], [$info[0], $info[1]]);
     }
 
+    public function test_share_images_are_jpeg_with_transparency_on_white(): void
+    {
+        $im = imagecreatetruecolor(1600, 900);
+        imagealphablending($im, false);
+        imagesavealpha($im, true);
+        imagefill($im, 0, 0, imagecolorallocatealpha($im, 0, 0, 0, 127));
+        ob_start();
+        imagewebp($im);   // small, transparent WebP: must still become a JPEG
+
+        $path = ImageOptimizer::store($this->file(ob_get_clean(), 'share.webp'), 1200, 'jpeg');
+
+        [$info, $abs] = $this->stored($path);
+        $this->assertStringEndsWith('.jpg', $path);
+        $this->assertSame([1200, 675, 'image/jpeg'], [$info[0], $info[1], $info['mime']]);
+        $this->assertSame(0xFFFFFF, imagecolorat(imagecreatefromjpeg($abs), 5, 5) & 0xFFFFFF, 'transparent became white');
+    }
+
     public function test_huge_images_are_stored_unchanged_without_decoding(): void
     {
         // PNG header claiming 10000x10000 (100 MP) with no real pixel data: decoding it would

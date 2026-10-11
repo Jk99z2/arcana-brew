@@ -9,6 +9,7 @@ use Filament\Forms\Components\Field;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Schema;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
@@ -37,6 +38,17 @@ class MenuItemForm
                     ->default('')
                     ->dehydrateStateUsing(fn (?string $state) => $state ?? '')
                     ->columnSpanFull(),
+                TextInput::make('category')
+                    ->label('Categoría')
+                    ->maxLength(40)
+                    ->datalist(fn () => MenuItem::whereNotNull('category')->distinct()->orderBy('category')->pluck('category')->all())
+                    ->helperText('Opcional. Ej. Calientes, Fríos, Panadería. Los productos se agrupan con este título, en el orden en que aparecen en la tabla.')
+                    ->dehydrateStateUsing(fn (?string $state) => filled($state) ? trim($state) : null),
+                Toggle::make('available')
+                    ->label('Disponible')
+                    ->helperText('Apágalo cuando se acabe: se muestra como «Agotado» y no se puede pedir.')
+                    ->default(true)
+                    ->inline(false),
                 Select::make('tone')
                     ->label('Color de tarjeta')
                     ->options(MenuItem::TONES)

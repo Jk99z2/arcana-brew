@@ -34,7 +34,7 @@ En **Sitio** y al crear o editar un producto, a la derecha aparece la **Vista pr
 
 ## Sitio
 
-Tiene tres pestañas. Al terminar, presiona **Guardar cambios** (o Ctrl+S). **Ver sitio** abre la página pública en otra pestaña.
+Tiene cinco pestañas. Al terminar, presiona **Guardar cambios** (o Ctrl+S). **Ver sitio** abre la página pública en otra pestaña.
 
 **Negocio**
 - **Nombre del negocio**: aparece en el logo de texto y en el mensaje de WhatsApp.
@@ -42,12 +42,24 @@ Tiene tres pestañas. Al terminar, presiona **Guardar cambios** (o Ctrl+S). **Ve
 - **WhatsApp para pedidos**: código de país y número, solo dígitos (ej. `523141234567`). Aquí llegan los pedidos.
 - **Nosotros**, **Dirección**, **Lema**, **Símbolo de moneda**.
 - **Instagram, Facebook, TikTok**: enlaces completos (`https://…`). Si dejas uno vacío, su ícono no aparece.
-- **Logo**: PNG con fondo transparente. Sin logo se muestra el nombre en letras.
-- **Ícono de la pestaña (favicon)**: PNG cuadrado (ej. 64×64) o ICO.
+- **Logo**: PNG con fondo transparente. Se ajusta solo a 192 px de alto (máximo 768 px de ancho). Sin logo se muestra el nombre en letras.
+- **Ícono del sitio (favicon)**: PNG, JPG o WebP de **al menos 512 × 512**, mejor cuadrado (si no, se centra con fondo transparente, sin recortar). Con una sola imagen se generan todos los tamaños: pestaña del navegador, resultados de Google, iPhone y Android. Sin ícono se usa el del perrito.
+- **Horario**: una línea por renglón (ej. `Lunes a viernes: 7:00 – 20:00`). Aparece en el pie de página; si lo dejas vacío no se muestra.
+- **Enlace de Google Maps**: en Google Maps, busca el café → Compartir → Copiar vínculo, y pégalo aquí. La dirección del pie de página abrirá el mapa.
+- **Imagen para compartir**: la imagen que aparece cuando alguien manda el enlace del sitio por WhatsApp, Facebook o Instagram. Mejor horizontal (1200 × 630). Sin imagen se usa el perrito. Ojo: la vista previa del enlace solo funciona cuando el sitio ya está publicado en internet.
 
 **Portada**
+- **Descripción de la imagen**: una frase que describa la imagen de portada (la leen Google y los lectores de pantalla). Vacía = imagen decorativa.
 - **Título**: cada salto de línea (Enter) es un salto de línea en la página.
 - **Imagen de portada**: si la quitas, vuelve el perrito original. La imagen sale por el borde derecho de la pantalla, así que funciona mejor recortada (sin bordes vacíos) y con el sujeto mirando a la izquierda.
+
+**Textos**
+- **Encabezado del menú**: el texto pequeño, el título (cada Enter es un salto de línea) y el texto que aparecen arriba de los productos.
+- **Franja**: las tres frases de la franja verde debajo del menú y el texto del sticker redondo. Si dejas una frase o el sticker vacíos, no se muestran.
+
+**Legal**
+- **Responsable** y **correo**: aparecen en el aviso de privacidad y en los términos.
+- **Aviso de privacidad** y **Términos y condiciones**: el texto de las páginas `/aviso-de-privacidad` y `/terminos` (enlazadas en el pie de página). Vienen con una plantilla; revísala con tu asesor. Puedes escribir {empresa}, {correo}, {domicilio}, {nombre} y {sitio} y se reemplazan solos.
 
 **Colores**
 - 14 colores que usa toda la página. Haz clic en el círculo para elegir o escribe el código (ej. `#264429`).
@@ -55,7 +67,11 @@ Tiene tres pestañas. Al terminar, presiona **Guardar cambios** (o Ctrl+S). **Ve
 
 ## Menú
 
-- **Crear producto**: nombre, precio (acepta centavos, ej. `42.50`), descripción, color de tarjeta y foto.
+- **Crear producto**: nombre, precio (acepta centavos, ej. `42.50`), descripción, categoría, color de tarjeta y foto.
+- **Disponible**: apágalo cuando un producto se acabe. Sigue apareciendo en la página, pero con la etiqueta «Agotado» y sin botones para pedirlo. Se puede cambiar directo en la tabla, sin entrar al producto.
+- **Categoría** (opcional): escribe o elige una (ej. Calientes, Fríos, Panadería). En la página los productos se agrupan bajo ese título. El orden de las categorías sigue el orden de la tabla: la categoría del primer producto va primero. Sin categorías el menú se ve como siempre.
+- **Varios a la vez**: marca las casillas de varios productos y usa el menú de acciones para **Cambiar categoría**, **Marcar como agotados** o **Marcar como disponibles**.
+- **Filtros**: arriba de la tabla puedes ver solo una categoría, o solo los agotados.
 - **Editar / Borrar** en cada fila.
 - **Cambiar el orden**: presiona el botón de flechas ↑↓ arriba de la tabla y arrastra los productos. El orden es el mismo en la página.
 - Fotos: JPG, PNG o WebP, máximo 8 MB. Sin foto se muestra un ícono de taza.
@@ -137,7 +153,7 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
 
 ## Changing code
 
-Bind-mounted, so edits show on refresh: `tests/`, `phpunit.xml`, `resources/views`, `routes/web.php`, `config/cafe.php`, `config/changelog.php`, `lang/`, `public/img/`, `app/Filament`, `app/Models`, `app/Support`, `app/Providers/Filament`, and the two controllers.
+Bind-mounted, so edits show on refresh: `tests/`, `phpunit.xml`, `phpunit.mysql.xml`, `phpunit.dusk.xml`, `resources/views`, `routes/web.php`, `config/cafe.php`, `config/changelog.php`, `lang/`, `public/img/`, `app/Filament`, `app/Models`, `app/Support`, `app/Providers/Filament`, and the two controllers.
 
 Anything else needs a rebuild (new migrations, composer packages, `bootstrap/providers.php`, the Dockerfile):
 
@@ -148,6 +164,25 @@ docker compose up -d --build
 Migrations run automatically on container start (`docker/entrypoint.sh`).
 
 Laravel is pinned to `^13.0` in the Dockerfile so rebuilds can't jump to a major Filament doesn't support yet.
+
+## SEO endpoints
+
+All generated from the admin data (`App\Http\Controllers\SeoController`, `App\Support\StructuredData`), so they stay current without editing files:
+
+| URL | What |
+| --- | --- |
+| `/robots.txt` | Allows everyone except `/admin` and `/livewire`; explicit groups for AI search/agents (OAI-SearchBot, ChatGPT-User, PerplexityBot, FirecrawlAgent, AndiBot, ExaBot), AI training (GPTBot, Google-Extended, CCBot, plus `Allow: /llms.txt`) and Googlebot/Bingbot; points to the sitemap. The skeleton's static `public/robots.txt` is deleted in the Dockerfile |
+| `/sitemap_index.xml` → `/sitemap.xml` | Home, aviso de privacidad, términos, with `lastmod` from the settings/menu and the home page images (Google image sitemap) |
+| `/llms.txt` | Markdown summary for AI assistants: description, menu with prices (and sold-out items), hours, address, WhatsApp, profiles |
+| `/site.webmanifest` | Name, colors and the 192/512 icons |
+| Home page | `<link rel="canonical">`, `lang="es-MX"`, JSON-LD `@graph` with `CafeOrCoffeeShop` (address, phone, map, profiles, price range, `hasMenu` with sections per category and MXN offers) and `WebSite` |
+| `/aviso-de-privacidad`, `/terminos` | Markdown from the admin rendered with `Str::markdown` (HTML escaped, unsafe links dropped) |
+
+Also: `/admin` sends `X-Robots-Tag: noindex, nofollow`; public pages set **no cookies** (session/CSRF middleware removed from those routes in `routes/web.php`); missing pages get a branded Spanish 404 with `noindex`; fonts are self-hosted (`public/assets/fonts`, OFL) and preloaded; Apache sends long cache headers for uploads and fonts (`docker/apache/000-default.conf`).
+
+Placeholder social links (`https://instagram.com/`, `https://tiktok.com/@`) are left out of the structured data and `llms.txt`; set real profiles or empty them in Sitio → Negocio.
+
+**Needs the live domain:** HTTPS and HTTP→HTTPS / www redirects, Search Console (domain property) and Bing Webmaster Tools with the sitemap, PageSpeed on the real URL, and any crawl/backlink tools.
 
 ## Tests and CI
 
@@ -162,7 +197,40 @@ docker compose exec -u www-data -e HOME=/tmp app php artisan test
 
 Keep both if you change the test setup.
 
-**GitHub Actions** (`.github/workflows/ci.yml`) runs on every push to `main`, on pull requests and on demand. It builds the real Docker image (layers cached between runs), starts the full stack with throwaway secrets, then runs the tests, a smoke test of `/` and `/admin`, and a backup → restore cycle. On failure it prints the container logs.
+### Feature tests on MySQL
+
+Production runs MySQL 8.4, the default run uses SQLite. The same feature suite can run on a throwaway MySQL server:
+
+```bash
+docker compose --profile test-mysql up -d --wait mysql-test                                    # in-memory MySQL 8.4
+docker compose exec -u www-data -e HOME=/tmp app php artisan test --configuration=phpunit.mysql.xml
+docker compose --profile test-mysql down                                                       # data is gone
+```
+
+`phpunit.mysql.xml` points at host `mysql-test`, database `arcana_test` (fixed, non-secret test credentials) and sets `ARCANA_TEST_DB=mysql`. `tests/TestCase.php` accepts MySQL only with that marker **and** that exact host and database, so it can never run on the production `db` service; the default run still accepts sqlite `:memory:` only.
+
+### Browser tests (Laravel Dusk)
+
+12 tests in `tests/Browser/CartTest.php`: the public cart flow (+ and −, cart bar count and total, the order drawer, line subtotals, the WhatsApp link and message, sold-out products), each at 375 px and 1280 px wide, checking that nothing overflows horizontally. They're not part of `php artisan test`.
+
+```bash
+docker compose --profile dusk up -d --wait                                   # app-dusk + selenium, until ready
+docker compose exec -u www-data -e HOME=/tmp app-dusk php artisan dusk       # ~25 s
+docker compose exec -u www-data -e HOME=/tmp app-dusk php artisan dusk --filter=whatsapp
+docker compose --profile dusk down                                           # stop them again
+```
+
+- `app-dusk` is a second copy of the app on a throwaway SQLite file (`storage/dusk.sqlite`), with no MySQL credentials and no access to the real uploads; `tests/DuskTestCase.php` refuses to run on any other database. The browser (Chromium 152) runs in the `selenium` container, pinned by image digest.
+- On failure, screenshots and console logs are in the container: `docker compose cp app-dusk:/var/www/app/storage/dusk ./dusk-artifacts`.
+- The first `up` downloads the Selenium image (~1.5 GB).
+
+**GitHub Actions** (`.github/workflows/ci.yml`) runs on every push to `main`, on pull requests and on demand. Three jobs, in parallel:
+
+- **mysql**: builds the image and runs the feature suite in it against a `mysql:8.4` service container named `mysql-test`.
+- **test**: builds the real Docker image (layers cached between runs), starts the full stack with throwaway secrets, then runs the feature tests, a smoke test of `/` and `/admin`, and a backup → restore cycle.
+- **browser**: builds the same image, starts only the `dusk` profile and runs the Dusk suite. On failure it uploads the screenshots and console logs as the `dusk-artifacts` artifact.
+
+On failure both print the container logs.
 
 ## Releasing a version
 

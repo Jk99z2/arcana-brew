@@ -12,6 +12,13 @@ return [
     'whatsapp'  => env('CAFE_WHATSAPP', '523141234567'),
 
     'address'   => 'Manzanillo, Col.',
+
+
+    // Business responsible for the site: Aviso de privacidad and Términos y condiciones
+    'legal' => [
+        'name'  => 'Ochoa Real Estate Services',
+        'email' => 'inmobiliariaochoa@hotmail.com',
+    ],
     'socials'   => [
         'instagram' => 'https://instagram.com/',
         'facebook'  => 'https://facebook.com/',

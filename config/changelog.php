@@ -5,6 +5,39 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.8.0',
+        'date'    => '2026-10-10',
+        'title'   => 'SEO, ícono, logo y páginas legales',
+        'items'   => [
+            'Mapa del sitio (con imágenes), robots.txt y llms.txt para Google, Bing y asistentes de IA.',
+            'Datos estructurados para que Google muestre el café, su menú y precios en los resultados.',
+            'El ícono del sitio genera todos los tamaños (navegador, Google, iPhone, Android) desde una sola imagen; el logo se ajusta solo.',
+            'Nueva pestaña Legal: aviso de privacidad y términos y condiciones, enlazados en el pie de página.',
+            'Descripción de la imagen de portada, página de error en español y carga más rápida (fuentes propias, imagen WebP).',
+            'El carrito dice «1 artículo» en singular.',
+        ],
+    ],
+    [
+        'version' => '1.7.0',
+        'date'    => '2026-10-10',
+        'title'   => 'Agotados, categorías, horario y vista previa al compartir',
+        'items'   => [
+            'Productos agotados: apaga «Disponible» y el producto se muestra como «Agotado», sin poder pedirse. Se cambia directo en la tabla del Menú.',
+            'Categorías: agrupa el menú con títulos (Calientes, Fríos, Panadería...). Se pueden asignar a varios productos a la vez.',
+            'Horario y enlace de Google Maps en el pie de página.',
+            'Imagen, título y descripción que aparecen al compartir el enlace por WhatsApp o redes.',
+        ],
+    ],
+    [
+        'version' => '1.6.0',
+        'date'    => '2026-10-10',
+        'title'   => 'Más textos editables',
+        'items'   => [
+            'Nueva pestaña Textos en Sitio: el encabezado del menú (texto pequeño, título y texto).',
+            'Las tres frases de la franja verde y el texto del sticker. Si dejas una vacía, no se muestra.',
+        ],
+    ],
+    [
         'version' => '1.5.0',
         'date'    => '2026-10-10',
         'title'   => 'Respaldos automáticos',

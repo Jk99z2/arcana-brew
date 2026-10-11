@@ -63,6 +63,22 @@ class HistoryTest extends TestCase
         $this->assertArrayHasKey('sort', $revs[2]->changes, 'delete keeps the position for undo');
     }
 
+    public function test_sold_out_and_category_changes_are_recorded_and_undoable(): void
+    {
+        $item = MenuItem::where('name', 'Latte')->first();
+        $item->update(['available' => false, 'category' => 'Calientes']);
+
+        $rev = Revision::sole();
+        $this->assertSame([true, false], $rev->changes['available']);
+        $this->assertSame([null, 'Calientes'], $rev->changes['category']);
+        $this->assertSame('Disponible', History::label('available'));
+
+        History::undo($rev);
+        $item->refresh();
+        $this->assertTrue($item->available);
+        $this->assertNull($item->category);
+    }
+
     public function test_reordering_is_not_recorded(): void
     {
         MenuItem::first()->update(['sort' => 99]);

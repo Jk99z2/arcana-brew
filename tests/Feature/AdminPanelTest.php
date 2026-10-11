@@ -6,6 +6,7 @@ use App\Filament\Concerns\HasLivePreview;
 use App\Filament\Pages\ManageSite;
 use App\Filament\Resources\MenuItems\Pages\CreateMenuItem;
 use App\Filament\Resources\MenuItems\Pages\EditMenuItem;
+use App\Filament\Resources\MenuItems\Pages\ListMenuItems;
 use App\Filament\Resources\Revisions\Pages\ListRevisions;
 use App\Models\MenuItem;
 use App\Models\Revision;
@@ -40,6 +41,14 @@ class AdminPanelTest extends TestCase
         $this->get('/admin/login')->assertOk();
     }
 
+    public function test_dusk_login_routes_do_not_exist_outside_the_dusk_container(): void
+    {
+        // Laravel Dusk's /_dusk/login/{id} logs anyone in; it must only exist when APP_ENV=dusk
+        $this->get('/_dusk/login/'.$this->admin->id)->assertNotFound();
+        $this->get('/_dusk/user')->assertNotFound();
+        $this->assertGuest();
+    }
+
     public function test_admin_pages_load(): void
     {
         $this->actingAs($this->admin);
@@ -67,6 +76,24 @@ class AdminPanelTest extends TestCase
         $this->assertSame("Uno\nDos", $s['hero_title'], 'Windows line breaks are normalized');
         $this->assertSame('#AA0000', $s['colors']['verde']);
         $this->assertSame($this->admin->id, Revision::sole()->user_id);
+    }
+
+    public function test_textos_tab_saves_section_texts(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(ManageSite::class)
+            ->fillForm(['menu_title' => "Nuevo\r\ntítulo", 'perk_2' => 'Pan casero', 'sticker' => "Hola\r\nvecino"])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $s = (new CafeSettings)->formState();
+        $this->assertSame("Nuevo\ntítulo", $s['menu_title']);
+        $this->assertSame('Pan casero', $s['perk_2']);
+        $this->assertSame("Hola\nvecino", $s['sticker']);
+        $this->assertSame('Franja: texto 2', \App\Support\History::label('perk_2'));
+
+        $this->get('/')->assertSee('Nuevo<br>', false)->assertSee('Pan casero')->assertSee('Hola<br>', false);
     }
 
     public function test_sitio_validation(): void
@@ -121,6 +148,63 @@ class AdminPanelTest extends TestCase
         $this->assertSame(800, getimagesize(Storage::disk('public')->path($item->image))[0]);
 
         $this->get('/')->assertSee('Galleta de avena')->assertSee('$25.50');
+    }
+
+    public function test_product_availability_and_category_from_the_form(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(CreateMenuItem::class)
+            ->fillForm(['name' => 'Concha', 'price' => '18', 'tone' => 'tan', 'category' => '  Panadería ', 'available' => false])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $item = MenuItem::where('name', 'Concha')->sole();
+        $this->assertFalse($item->available);
+        $this->assertSame('Panadería', $item->category, 'trimmed');
+    }
+
+    public function test_menu_table_bulk_actions(): void
+    {
+        $this->actingAs($this->admin);
+        $records = MenuItem::whereIn('name', ['Cold Brew', 'Matcha Latte'])->get();
+
+        Livewire::test(ListMenuItems::class)
+            ->callTableBulkAction('setCategory', $records, data: ['category' => 'Fríos'])
+            ->callTableBulkAction('markSoldOut', $records)
+            ->assertHasNoTableBulkActionErrors();
+
+        foreach ($records->fresh() as $item) {
+            $this->assertSame('Fríos', $item->category);
+            $this->assertFalse($item->available);
+        }
+
+        Livewire::test(ListMenuItems::class)->callTableBulkAction('markAvailable', $records);
+        $this->assertTrue($records->fresh()->every->available);
+    }
+
+    public function test_sitio_hours_map_and_share_image(): void
+    {
+        $this->actingAs($this->admin);
+
+        Livewire::test(ManageSite::class)
+            ->fillForm([
+                'hours' => "Lun–Vie 7–20\r\nSáb 8–14",
+                'maps_url' => 'https://maps.app.goo.gl/abc',
+                'share_image' => UploadedFile::fake()->image('compartir.png', 2400, 1260),
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $s = (new CafeSettings)->formState();
+        $this->assertSame("Lun–Vie 7–20\nSáb 8–14", $s['hours']);
+        $this->assertStringEndsWith('.jpg', $s['share_image']);
+        $this->assertSame([1200, 630], array_slice(getimagesize(Storage::disk('public')->path($s['share_image'])), 0, 2));
+
+        Livewire::test(ManageSite::class)
+            ->fillForm(['maps_url' => 'javascript:alert(1)'])
+            ->call('save')
+            ->assertHasFormErrors(['maps_url']);
     }
 
     public function test_product_validation(): void

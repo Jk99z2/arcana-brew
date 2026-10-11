@@ -3,7 +3,7 @@
     use App\Support\History;
 
     $render = function ($field, $value) {
-        if ($value === null || $value === '') {
+        if ($field !== 'available' && ($value === null || $value === '')) {
             return '<span class="arcana-diff__empty">(vacío)</span>';
         }
         if (in_array($field, History::FILE_FIELDS, true)) {
@@ -12,6 +12,9 @@
         }
         if (str_starts_with($field, 'colors.') && is_string($value) && preg_match(\App\Support\CafeSettings::HEX, $value)) {
             return '<span class="arcana-diff__swatch" style="background:'.e($value).'"></span> '.e($value);
+        }
+        if ($field === 'available') {
+            return $value ? 'Sí' : 'No (agotado)';
         }
         if ($field === 'tone') {
             return e(\App\Models\MenuItem::TONES[$value] ?? $value);

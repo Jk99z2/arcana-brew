@@ -9,11 +9,11 @@ class MenuItem extends Model
 {
     public const TONES = ['crema' => 'Crema', 'sage' => 'Salvia', 'tan' => 'Arena', 'bronze' => 'Bronce'];
 
-    protected $fillable = ['name', 'description', 'price', 'tone', 'image', 'sort'];
+    protected $fillable = ['name', 'description', 'price', 'tone', 'image', 'available', 'category', 'sort'];
 
     protected function casts(): array
     {
-        return ['price' => 'decimal:2', 'sort' => 'integer'];
+        return ['price' => 'decimal:2', 'sort' => 'integer', 'available' => 'boolean'];
     }
 
     protected static function booted(): void

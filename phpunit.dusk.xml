@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Browser tests (Laravel Dusk). Not part of `php artisan test`. They run in the app-dusk
+    container of the "dusk" compose profile; the commands are in README.md (Tests and CI).
+    The app-dusk container already points at storage/dusk.sqlite; the values below are forced
+    in both $_SERVER and getenv() (see phpunit.xml for why) so the test process matches the
+    Apache process the browser talks to.
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         cacheResult="false"
+>
+    <testsuites>
+        <testsuite name="Browser">
+            <directory>tests/Browser</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <server name="APP_ENV" value="dusk" force="true"/>
+        <env name="APP_ENV" value="dusk" force="true"/>
+        <server name="DB_CONNECTION" value="sqlite" force="true"/>
+        <env name="DB_CONNECTION" value="sqlite" force="true"/>
+        <server name="DB_DATABASE" value="/var/www/app/storage/dusk.sqlite" force="true"/>
+        <env name="DB_DATABASE" value="/var/www/app/storage/dusk.sqlite" force="true"/>
+        <server name="DB_URL" value="" force="true"/>
+        <env name="DB_URL" value="" force="true"/>
+    </php>
+</phpunit>

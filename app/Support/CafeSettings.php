@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\MenuItem;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Site settings edited in Filament (Sitio page) plus the menu (Menú resource).
@@ -17,7 +18,7 @@ class CafeSettings
     public const UPLOAD_DIR = 'cafe';
 
     /** Settings that hold a path on the "public" disk */
-    public const FILES = ['hero_image', 'logo', 'favicon'];
+    public const FILES = ['hero_image', 'logo', 'favicon', 'share_image'];
 
     /** CSS variable => [label, default] */
     public const COLORS = [
@@ -56,15 +57,32 @@ class CafeSettings
             'address'      => $c['address'],
             'address_note' => 'Café • Comunidad • Buenas Vibras',
             'socials'      => $c['socials'],
+            'hours'        => '',
+            'maps_url'     => (string) ($c['maps_url'] ?? ''),
 
             'hero_eyebrow' => 'Café de especialidad',
             'hero_title'   => "Buen café,\ngrandes momentos",
             'hero_text'    => $c['about'],
             'hero_button'  => 'Ver menú',
+            'hero_alt'     => 'Chihuahua de caricatura con una taza de café verde en la cabeza',
+
+            'menu_eyebrow' => 'Nuestro menú',
+            'menu_title'   => "Café, siempre\nuna buena idea",
+            'menu_text'    => 'Desde clásicos hasta especialidades, tenemos algo para cada gusto.',
+            'perk_1'       => 'Café de especialidad',
+            'perk_2'       => 'Ingredientes de calidad',
+            'perk_3'       => 'Hecho con pasión',
+            'sticker'      => "Nos vemos\nen una taza",
+
+            'legal_name'   => $c['legal']['name'],
+            'legal_email'  => $c['legal']['email'],
+            'privacy_text' => (string) file_get_contents(resource_path('legal/aviso-de-privacidad.md')),
+            'terms_text'   => (string) file_get_contents(resource_path('legal/terminos.md')),
 
             'hero_image'   => null,
             'logo'         => null,
             'favicon'      => null,
+            'share_image'  => null,
 
             'colors'       => array_map(fn ($c) => $c[1], self::COLORS),
         ];
@@ -106,9 +124,14 @@ class CafeSettings
             }
         }
 
+        // The default hero also has a WebP copy (img/hero-dog.webp) served through <picture>
+        $s['hero_webp'] = $s['hero_image'] ? null : 'img/hero-dog.webp';
         $s['hero_image'] = $this->asset($s['hero_image']) ?? 'img/hero-dog.jpg';
+        $s['hero_size'] = $this->imageSize($s['hero_image']);
         $s['logo'] = $this->asset($s['logo']) ?? (file_exists(public_path('img/logo.png')) ? 'img/logo.png' : null);
-        $s['favicon'] = $this->asset($s['favicon']);
+        $s['logo_size'] = $s['logo'] ? $this->imageSize($s['logo']) : null;
+        $s['icons'] = $this->icons($s['favicon']);
+        $s['share_image'] = $this->asset($s['share_image']) ?? 'img/hero-dog.jpg';
 
         $s['menu'] = array_map(fn (array $item) => [
             'id'          => (string) $item['id'],
@@ -117,16 +140,43 @@ class CafeSettings
             'price'       => (float) $item['price'],
             'tone'        => array_key_exists($item['tone'] ?? '', MenuItem::TONES) ? $item['tone'] : 'crema',
             'image'       => $this->asset($item['image'] ?? null),
+            'available'   => (bool) ($item['available'] ?? true),
+            'category'    => trim((string) ($item['category'] ?? '')),
         ], $menu);
 
+        // Products grouped by category, groups in the order their first product appears
+        $s['menu_groups'] = [];
+        foreach ($s['menu'] as $item) {
+            $s['menu_groups'][$item['category']][] = $item;
+        }
+
         return $s;
+    }
+
+    /**
+     * Path of a favicon size next to its 512 px master: cafe/abc.png -> cafe/abc-32.png.
+     * See ImageOptimizer::storeFavicon().
+     */
+    public static function faviconVariant(string $master, int $size): string
+    {
+        return preg_replace('/\.png$/', "-{$size}.png", $master);
+    }
+
+    /** Latest change to the settings or the menu, for the sitemap's <lastmod>. */
+    public function lastModified(?array $keys = null): ?\Illuminate\Support\Carbon
+    {
+        $settings = DB::table('settings')->when($keys, fn ($q) => $q->whereIn('key', $keys))->max('updated_at');
+        $menu = $keys ? null : MenuItem::max('updated_at');
+        $dates = array_filter([$settings, $menu]);
+
+        return $dates ? \Illuminate\Support\Carbon::parse(max($dates)) : null;
     }
 
     /** Menu rows as stored (image = disk path). */
     public function menu(): array
     {
         return MenuItem::orderBy('sort')->orderBy('id')->get()
-            ->map(fn (MenuItem $item) => $item->only(['id', 'name', 'description', 'price', 'tone', 'image']))
+            ->map(fn (MenuItem $item) => $item->only(['id', 'name', 'description', 'price', 'tone', 'image', 'available', 'category']))
             ->all();
     }
 
@@ -159,6 +209,36 @@ class CafeSettings
         return DB::table('settings')->pluck('value', 'key')
             ->map(fn ($v) => json_decode($v, true))
             ->all();
+    }
+
+    /** asset() paths of the icon set: the uploaded favicon's sizes, or the defaults in img/icons. */
+    private function icons(?string $favicon): array
+    {
+        $icons = [];
+
+        // (Integer keys: PHP turns '512' into 512 anyway)
+        foreach ([32, 96, 180, 192, 512] as $size) {
+            $icons[$size] = $favicon && ! preg_match('#^https?://#', $favicon)
+                ? $this->asset($size === 512 ? $favicon : self::faviconVariant($favicon, $size))
+                : ($size === 180 ? 'img/icons/apple-touch-icon.png' : "img/icons/icon-{$size}.png");
+        }
+
+        return $icons;
+    }
+
+    /** [width, height] of an image under public/ (for width/height attributes), or null. */
+    private function imageSize(?string $assetPath): ?array
+    {
+        if (! $assetPath || preg_match('#^https?://#', $assetPath)) {
+            return null;
+        }
+        // Uploads are read from the disk itself rather than through the public/storage symlink
+        $file = str_starts_with($assetPath, 'storage/')
+            ? Storage::disk('public')->path(substr($assetPath, strlen('storage/')))
+            : public_path($assetPath);
+        $info = @getimagesize($file);
+
+        return $info ? [$info[0], $info[1]] : null;
     }
 
     /** Disk path -> asset() path. Full URLs (live preview of a fresh upload) pass through. */

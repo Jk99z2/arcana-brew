@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\Pages\ManageSite;
 use App\Filament\Pages\Novedades;
 use App\Http\Controllers\PreviewController;
+use App\Http\Middleware\NoIndex;
 use App\Support\CafeSettings;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -63,6 +64,7 @@ class AdminPanelProvider extends PanelProvider
                 SubstituteBindings::class,
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
+                NoIndex::class,
             ])
             ->authMiddleware([
                 Authenticate::class,

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    The feature suite against MySQL 8.4 (production runs MySQL; the default run uses SQLite).
+    Throwaway server only: the mysql-test service of the "test-mysql" compose profile locally,
+    or the mysql-test service container in CI. Commands are in README.md (Tests and CI).
+
+    tests/TestCase.php only accepts MySQL when ARCANA_TEST_DB=mysql (set here), the host is
+    exactly mysql-test and the database is exactly arcana_test. Values are forced in both
+    $_SERVER and getenv(), as in phpunit.xml, so the container's real DB_* never apply.
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         cacheResult="false"
+>
+    <testsuites>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <server name="ARCANA_TEST_DB" value="mysql" force="true"/>
+        <env name="ARCANA_TEST_DB" value="mysql" force="true"/>
+        <server name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <server name="APP_LOCALE" value="es" force="true"/>
+        <env name="APP_LOCALE" value="es" force="true"/>
+        <server name="APP_MAINTENANCE_DRIVER" value="file" force="true"/>
+        <env name="APP_MAINTENANCE_DRIVER" value="file" force="true"/>
+        <server name="BCRYPT_ROUNDS" value="4" force="true"/>
+        <env name="BCRYPT_ROUNDS" value="4" force="true"/>
+        <server name="BROADCAST_CONNECTION" value="null" force="true"/>
+        <env name="BROADCAST_CONNECTION" value="null" force="true"/>
+        <server name="CACHE_STORE" value="array" force="true"/>
+        <env name="CACHE_STORE" value="array" force="true"/>
+        <server name="DB_CONNECTION" value="mysql" force="true"/>
+        <env name="DB_CONNECTION" value="mysql" force="true"/>
+        <server name="DB_HOST" value="mysql-test" force="true"/>
+        <env name="DB_HOST" value="mysql-test" force="true"/>
+        <server name="DB_PORT" value="3306" force="true"/>
+        <env name="DB_PORT" value="3306" force="true"/>
+        <server name="DB_DATABASE" value="arcana_test" force="true"/>
+        <env name="DB_DATABASE" value="arcana_test" force="true"/>
+        <server name="DB_USERNAME" value="arcana_test" force="true"/>
+        <env name="DB_USERNAME" value="arcana_test" force="true"/>
+        <server name="DB_PASSWORD" value="arcana_test" force="true"/>
+        <env name="DB_PASSWORD" value="arcana_test" force="true"/>
+        <server name="DB_URL" value="" force="true"/>
+        <env name="DB_URL" value="" force="true"/>
+        <server name="MAIL_MAILER" value="array" force="true"/>
+        <env name="MAIL_MAILER" value="array" force="true"/>
+        <server name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <server name="SESSION_DRIVER" value="array" force="true"/>
+        <env name="SESSION_DRIVER" value="array" force="true"/>
+        <server name="CAFE_WHATSAPP" value="523141234567" force="true"/>
+        <env name="CAFE_WHATSAPP" value="523141234567" force="true"/>
+    </php>
+</phpunit>

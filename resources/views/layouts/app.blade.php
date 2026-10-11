@@ -1,18 +1,37 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es-MX">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $cafe['site_title'] }}</title>
-    <meta name="description" content="{{ $cafe['about'] }}">
-    <meta name="theme-color" content="{{ $cafe['colors']['verde'] }}">
-    @if ($cafe['favicon'])
-        <link rel="icon" href="{{ asset($cafe['favicon']) }}">
+    <title>@yield('title', $cafe['site_title'])</title>
+    <meta name="description" content="@yield('description', $cafe['about'])">
+    @hasSection('robots')
+        <meta name="robots" content="@yield('robots')">
+    @else
+        {{-- Same URL with ?utm_source=... etc. is the same page --}}
+        <link rel="canonical" href="{{ url()->current() }}">
     @endif
+    <meta name="theme-color" content="{{ $cafe['colors']['verde'] }}">
+    {{-- Link preview when the page is shared (WhatsApp, Facebook, Instagram...) --}}
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="es_MX">
+    <meta property="og:site_name" content="{{ $cafe['name'] }}">
+    <meta property="og:title" content="@yield('title', $cafe['site_title'])">
+    <meta property="og:description" content="@yield('description', $cafe['about'])">
+    <meta property="og:url" content="{{ url()->current() }}">
+    <meta property="og:image" content="{{ asset($cafe['share_image']) }}">
+    <meta name="twitter:card" content="summary_large_image">
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+    {{-- Icons: the admin's favicon (normalized sizes) or the defaults in img/icons --}}
+    <link rel="icon" href="{{ asset($cafe['icons']['32']) }}" sizes="32x32" type="image/png">
+    <link rel="icon" href="{{ asset($cafe['icons']['96']) }}" sizes="96x96" type="image/png">
+    <link rel="apple-touch-icon" href="{{ asset($cafe['icons']['180']) }}">
+    <link rel="manifest" href="{{ url('/site.webmanifest') }}">
+
+    {{-- Self-hosted fonts (public/assets/fonts, OFL): no third-party requests, no render-blocking CSS --}}
+    <link rel="preload" href="{{ asset('assets/fonts/titan-one-v17-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="{{ asset('assets/fonts/nunito-v32-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+    @stack('head')
 
     <style>
         :root {
@@ -20,6 +39,15 @@
             @foreach ($cafe['colors'] as $var => $hex)
             --{{ $var }}: {{ $hex }};
             @endforeach
+        }
+
+        @font-face {
+            font-family: 'Titan One'; font-style: normal; font-weight: 400; font-display: swap;
+            src: url('{{ asset('assets/fonts/titan-one-v17-latin.woff2') }}') format('woff2');
+        }
+        @font-face {
+            font-family: 'Nunito'; font-style: normal; font-weight: 400 800; font-display: swap;
+            src: url('{{ asset('assets/fonts/nunito-v32-latin.woff2') }}') format('woff2');
         }
 
         *, *::before, *::after { box-sizing: border-box; }
@@ -91,6 +119,7 @@
         .hero .container > * { min-width: 0; }
         /* Dog enters from the right edge; .hero's overflow: hidden clips the rear */
         .hero__art { width: 100%; justify-self: start; }
+        .hero__art picture { display: block; }
         .hero__art img { display: block; width: 135%; max-width: none; height: auto; }
 
         /* Menu */
@@ -112,6 +141,20 @@
             transition: transform .2s, box-shadow .2s;
         }
         .menu-card:hover { transform: translateY(-3px); box-shadow: 0 10px 22px -14px rgba(56,38,5,.5); }
+        .menu-grid + .menu-category { margin-top: 2.6rem; }
+        .menu-category {
+            font-size: clamp(1.3rem, 2.6vw, 1.7rem); text-transform: uppercase; color: var(--verde);
+            margin: 0 0 1rem; padding-bottom: .5rem; border-bottom: 2px solid var(--crema-oscuro);
+        }
+        .menu-card.is-soldout .menu-card__media,
+        .menu-card.is-soldout h3,
+        .menu-card.is-soldout p,
+        .menu-card.is-soldout .price { opacity: .5; }
+        .menu-card.is-soldout .menu-card__media img { filter: grayscale(1); }
+        .soldout {
+            background: var(--cafe); color: var(--crema-claro); border-radius: 999px;
+            padding: .4rem .9rem; font-weight: 800; font-size: .8rem; text-transform: uppercase; letter-spacing: .08em;
+        }
         .menu-card.tone-crema  { background: var(--tone-crema); }
         .menu-card.tone-sage   { background: var(--tone-sage); }
         .menu-card.tone-tan    { background: var(--tone-tan); }
@@ -174,6 +217,27 @@
         .socials svg { width: 18px; height: 18px; }
         .address { justify-self: end; display: flex; gap: .6rem; align-items: center; font-size: .95rem; }
         .address svg { width: 20px; height: 20px; flex-shrink: 0; }
+        .address__map { text-decoration: underline; text-underline-offset: 3px; }
+        .logo__img--footer { height: 40px; width: auto; }
+        .legal-links {
+            display: flex; justify-content: center; flex-wrap: wrap; gap: .3rem .6rem;
+            margin-top: 1.6rem; font-size: .85rem; color: var(--cafe-claro);
+        }
+        .legal-links a { text-underline-offset: 3px; }
+        .legal-links a:hover { color: var(--verde); }
+
+        /* Legal pages and errors */
+        .page { padding: 3rem 0 4rem; }
+        .page .container { max-width: 760px; }
+        .page h1 { font-size: clamp(2rem, 5vw, 3rem); text-transform: uppercase; margin-bottom: 1.6rem; }
+        .page h2 { font-size: 1.3rem; margin: 2rem 0 .6rem; color: var(--verde); }
+        .page p, .page li { font-size: 1.02rem; }
+        .page ul { padding-left: 1.3rem; }
+        .page a:not(.btn) { color: var(--verde); text-underline-offset: 3px; }
+        .page--error { text-align: center; padding: 5rem 0; }
+        .page--error .error-code { font-family: 'Titan One', 'Nunito', sans-serif; font-size: clamp(4rem, 14vw, 7rem); line-height: 1; color: var(--verde); }
+        .address__map:hover { color: var(--verde); }
+        .hours { display: block; margin-top: .4rem; line-height: 1.4; }
 
         /* Cart bar + drawer */
         .cart-bar {

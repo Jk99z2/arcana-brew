@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Is Arcana Brew up? Containers, the page through the app, the public address, backups, disk, cron.
+# Exits 1 when something needs attention.
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+source "$(dirname "$0")/_lib.sh"
+need_env
+
+bad=0
+pass() { printf '  ok    %s\n' "$*"; }
+fail() { printf '  FAIL  %s\n' "$*"; bad=1; }
+note() { printf '  --    %s\n' "$*"; }
+check() { local ok=$1 ko=$2; shift 2; if "$@"; then pass "$ok"; else fail "$ko"; fi; }   # check <ok text> <fail text> <test...>
+
+host=$(app_host)
+url=$(env_get APP_URL)
+
+for c in arcana-app arcana-db arcana-backup; do
+    s=$(docker inspect -f '{{.State.Status}}{{if .State.Health}} ({{.State.Health.Status}}){{end}}' "$c" 2>/dev/null || echo "not found")
+    case $s in "running (healthy)"|running) pass "$c: $s" ;; *) fail "$c: $s" ;; esac
+done
+
+version=$(docker exec "$APP" php -r 'echo (include "config/changelog.php")[0]["version"];' 2>/dev/null || echo '?')
+image=$(live_image)
+note "version $version, image ${image:0:44}..."
+if [ -f "$STATE/hold" ]; then note "auto-update paused after a rollback (run update to resume)"; fi
+
+# The menu page from inside the container (app + database), as the tunnel asks for it
+code=$(docker exec "$APP" curl -s -o /dev/null -w '%{http_code}' -H "Host: $host" -H 'X-Forwarded-Proto: https' http://localhost/ 2>/dev/null || echo 000)
+check "menu page in the container: $code" "menu page in the container: $code (docker logs $APP)" [ "$code" = 200 ]
+
+members=$(docker network inspect proxy --format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null || true)
+check "$APP is on the 'proxy' network" "$APP is not on the 'proxy' network" grep -qw "$APP" <<<"$members"
+
+# The public address, through Cloudflare
+code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "$url/" || true)
+case $code in
+    200) pass "$url: $code" ;;
+    000|"") fail "$url: no answer (DNS or tunnel route missing?)" ;;
+    *)   fail "$url: $code (tunnel route pointing to http://$APP:80, above the catch-all?)" ;;
+esac
+
+# shellcheck disable=SC2012  # our own file names, newest first
+last=$(ls -1t "$BACKUPS"/arcana-*.tar.gz 2>/dev/null | head -n 1 || true)
+if [ -z "$last" ]; then
+    note "no backups yet (daily at $(env_get BACKUP_TIME); $BIN/backup makes one now)"
+else
+    age=$(( ($(date +%s) - $(stat -c %Y "$last")) / 3600 ))
+    check "last backup ${age}h ago: $(basename "$last")" "last backup ${age}h ago: $(basename "$last")" [ "$age" -le 26 ]
+fi
+
+use=$(df -P "$ARCANA_HOME" | awk 'NR==2 {print $5}' | tr -d %)
+check "disk ${use}% used" "disk ${use}% used" [ "$use" -lt 90 ]
+
+check "cron installed" "cron missing ($BIN/install --install-cron)" grep -q "$BIN/auto-update" <<<"$(crontab -l 2>/dev/null || true)"
+if [ -f "$LOGS/auto-update.log" ] && grep -q ERROR "$LOGS/auto-update.log"; then
+    note "last error in $LOGS/auto-update.log: $(grep ERROR "$LOGS/auto-update.log" | tail -n 1)"
+fi
+
+exit $bad

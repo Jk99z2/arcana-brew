@@ -190,3 +190,68 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose --profile dusk down -v
+
+  # deploy/: shell scripts and the production compose file
+  deploy-scripts:
+    name: Deploy scripts (shellcheck, compose config)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: shellcheck
+        run: shellcheck -x -s bash deploy/bin/_lib.sh $(find deploy/bin -type f ! -name '*.sh')
+
+      - name: Production compose file
+        run: |
+          sed -e 's|^APP_KEY=.*|APP_KEY=base64:x|' -e 's|^DB_PASSWORD=.*|DB_PASSWORD=x|' \
+              -e 's|^DB_ROOT_PASSWORD=.*|DB_ROOT_PASSWORD=x|' deploy/arcana.env.example > /tmp/arcana.env
+          docker compose -p arcana -f deploy/compose.yml --env-file /tmp/arcana.env config -q
+
+  # Image for the VPS (deploy/bin/update pulls it). Only after every check passed on main.
+  publish:
+    name: Publish image to ghcr.io
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, mysql, browser, deploy-scripts]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image name and version
+        id: meta
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "version=$(grep -m 1 -oP "'version'\s*=>\s*'\K[^']+" config/changelog.php)" >> "$GITHUB_OUTPUT"
+          echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Same Dockerfile and layer cache as the test jobs, so it's mostly cached
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:latest
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.image }}:sha-${{ steps.meta.outputs.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

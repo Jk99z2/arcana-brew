@@ -11,6 +11,14 @@ return [
     // The Laravel skeleton fixes UTC; App\Providers\ArcanaServiceProvider applies this one.
     'timezone'  => env('APP_TIMEZONE', 'America/Mexico_City'),
 
+    // Production behind a proxy (the Cloudflare tunnel on the VPS, see deploy/ and README › Deploy).
+    // Applied by App\Providers\ArcanaServiceProvider. Both are off for local development.
+    // proxies:   "*" (or a comma list of IPs) = trust X-Forwarded-For/Proto/Port, so links are https.
+    // force_url: every link, canonical tag and sitemap uses APP_URL, and a request on any other
+    //            host is sent there with a 301 (moving to a new domain = change APP_URL).
+    'proxies'   => env('TRUSTED_PROXIES', ''),
+    'force_url' => (bool) env('CAFE_FORCE_URL', false),
+
     // Country code + number, no "+" and no spaces. Example: 52 + 314 123 4567
     'whatsapp'  => env('CAFE_WHATSAPP', '523141234567'),
 

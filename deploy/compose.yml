@@ -1,0 +1,116 @@
+# Arcana Brew in production (the VPS). Not for local development: that's ../docker-compose.yml.
+#
+# Run it through deploy/bin/*, which add `-p arcana`, `--env-file ~/arcana/.env` and the image
+# digest that is live. Layout on the VPS (README › Deploy on the VPS):
+#   ~/arcana/.env      settings and secrets (from deploy/arcana.env.example, chmod 600)
+#   ~/arcana/src/      sparse clone of this repo (deploy/ + docker/backup/), read-only deploy key
+#   ~/arcana/backups/  daily archives (database + uploads)
+#   ~/arcana/state/    live and previous image digests (rollback), logs
+#
+# The app has no published port: it is reached only through the Cloudflare tunnel container on
+# the shared `proxy` network, at http://arcana-app:80.
+name: arcana
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  app:
+    image: ${ARCANA_IMAGE:-ghcr.io/jk99z2/arcana-brew:latest}
+    container_name: arcana-app
+    environment:
+      APP_NAME: "Arcana Brew"
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY:?Set APP_KEY in ~/arcana/.env}
+      # The one public address. Change it in .env to move to Arcana's own domain.
+      APP_URL: ${APP_URL:?Set APP_URL in ~/arcana/.env}
+      APP_LOCALE: es
+      APP_FALLBACK_LOCALE: en
+      APP_TIMEZONE: ${APP_TIMEZONE:-America/Mexico_City}
+      CAFE_WHATSAPP: ${CAFE_WHATSAPP:-523141234567}
+      # Behind the tunnel: https from X-Forwarded-Proto, links and redirects from APP_URL
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-*}
+      CAFE_FORCE_URL: ${CAFE_FORCE_URL:-true}
+      SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-true}
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-arcana}
+      DB_USERNAME: ${DB_USERNAME:-arcana}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in ~/arcana/.env}
+      SESSION_DRIVER: file
+      CACHE_STORE: file
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: ${LOG_LEVEL:-warning}
+    volumes:
+      - cafe-storage:/var/www/app/storage/app    # admin uploads and Recetas files
+    networks: [default, proxy]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Laravel's /up: the app boots (migrations run before Apache starts)
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost/up"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    logging: *logging
+    restart: unless-stopped
+
+  db:
+    image: mysql:8.4
+    container_name: arcana-db
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-arcana}
+      MYSQL_USER: ${DB_USERNAME:-arcana}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in ~/arcana/.env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in ~/arcana/.env}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    logging: *logging
+    restart: unless-stopped
+
+  # Daily backup at BACKUP_TIME into ~/arcana/backups, BACKUP_KEEP_DAYS kept (../docker/backup/)
+  backup:
+    image: mysql:8.4                       # only for mysqldump/mysql; mysqld isn't started
+    container_name: arcana-backup
+    entrypoint: ["sh", "/scripts/scheduler.sh"]
+    environment:
+      TZ: ${BACKUP_TZ:-America/Mexico_City}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_UID: ${BACKUP_UID:-1000}
+      BACKUP_GID: ${BACKUP_GID:-1000}
+      MYSQL_DATABASE: ${DB_DATABASE:-arcana}
+      MYSQL_USER: ${DB_USERNAME:-arcana}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in ~/arcana/.env}
+    volumes:
+      - ../docker/backup:/scripts:ro
+      - ${ARCANA_BACKUPS:-../../backups}:/backups
+      - cafe-storage:/data/storage         # read for backups, written only by restore.sh
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped
+
+networks:
+  # Shared with the Cloudflare tunnel container (vps_tunnel) and the other apps on the VPS
+  proxy:
+    external: true
+
+volumes:
+  cafe-storage:
+  db-data:

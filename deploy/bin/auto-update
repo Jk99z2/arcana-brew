@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Cron, every 5 minutes (install --install-cron): update when GitHub Actions published a new image.
+# Paused while ~/arcana/state/hold exists (after a rollback); `update` resumes it.
+# Log: ~/arcana/logs/auto-update.log
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+source "$(dirname "$0")/_lib.sh"
+
+mkdir -p "$LOGS"
+logfile=$LOGS/auto-update.log
+[ -f "$STATE/hold" ] && exit 0
+[ -f "$ENV_FILE" ] || exit 0
+
+"$BIN/update" --cron >>"$logfile" 2>&1 || true
+
+# Keep the log short
+if [ "$(wc -l < "$logfile")" -gt 2000 ]; then
+    tail -n 1000 "$logfile" > "$logfile.tmp" && mv "$logfile.tmp" "$logfile"
+fi

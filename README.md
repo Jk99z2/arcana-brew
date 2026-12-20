@@ -12,7 +12,7 @@ Versión actual: ver `config/changelog.php` o **Novedades** en el panel.
 
 # Parte 1 – Guía del panel
 
-El panel está en **/admin** (en este equipo: http://localhost:8080/admin). Entra con tu correo y contraseña.
+El panel está en **/admin**: en internet, la dirección del sitio + `/admin` (por ejemplo https://arcana.ejp-dev.com/admin); en este equipo, http://localhost:8080/admin. Entra con tu correo y contraseña.
 Si no tienes usuario, pídeselo a quien instaló el sitio.
 
 En el menú lateral hay siete secciones:
@@ -156,7 +156,7 @@ Cada vez que alguien guarda algo en Sitio o en el Menú (productos y presentacio
 
 ## Respaldos
 
-Cada noche (3:00 a.m.) se guarda automáticamente una copia de todo: menú, pedidos, clientes, configuración del sitio, historial, usuarios, fotos y archivos de recetas. Se conservan las de los últimos 14 días. Si algo sale mal y hay que regresar a un día anterior, pídeselo a quien administra el servidor (ver «Restore» en la Part 2).
+Cada noche (3:00 a.m.) se guarda automáticamente una copia de todo: menú, pedidos, clientes, configuración del sitio, historial, usuarios, fotos y archivos de recetas. Se conservan las de los últimos 14 días. Si algo sale mal y hay que regresar a un día anterior, pídeselo a quien administra el servidor (ver «Restore» y «Deploy on the VPS» en la Part 2).
 
 ## Novedades
 
@@ -308,13 +308,15 @@ docker compose --profile dusk down                                           # s
 - On failure, screenshots and console logs are in the container: `docker compose cp app-dusk:/var/www/app/storage/dusk ./dusk-artifacts`.
 - The first `up` downloads the Selenium image (~1.5 GB).
 
-**GitHub Actions** (`.github/workflows/ci.yml`) runs on every push to `main`, on pull requests and on demand. Three jobs, in parallel:
+**GitHub Actions** (`.github/workflows/ci.yml`) runs on every push to `main`, on pull requests and on demand. Four jobs run in parallel, and a fifth publishes the image:
 
 - **mysql**: builds the image and runs the feature suite in it against a `mysql:8.4` service container named `mysql-test`.
 - **test**: builds the real Docker image (layers cached between runs), starts the full stack with throwaway secrets, then runs the feature tests, a smoke test of `/` and `/admin`, and a backup → restore cycle.
 - **browser**: builds the same image, starts only the `dusk` profile and runs the Dusk suite. On failure it uploads the screenshots and console logs as the `dusk-artifacts` artifact.
+- **deploy-scripts**: `shellcheck` on `deploy/bin/` and `docker compose config` on `deploy/compose.yml`.
+- **publish** (pushes to `main` only, after the four above pass): builds the image and pushes it to `ghcr.io/jk99z2/arcana-brew` for the VPS (see Deploy on the VPS).
 
-On failure both print the container logs.
+On failure the test jobs print the container logs.
 
 ## Releasing a version
 
@@ -369,10 +371,75 @@ docker compose start app                                # also applies newer mig
 
 Without `--yes` it only shows what the archive contains. Restoring brings back the admin users and their passwords as they were at backup time.
 
-## Production notes
+## Deploy on the VPS
 
-- Set `APP_ENV=production` and `APP_DEBUG=false` in `.env`.
-- Remove the dev bind mounts from `volumes:` in `docker-compose.yml` so the image is self-contained, but keep the `cafe-storage` line.
-- Keep the `db-data` volume, and use strong `DB_PASSWORD` / `DB_ROOT_PASSWORD` values. MySQL is not published outside Docker.
+Production runs from a published image, not from a checkout: every merge to `main` that passes all CI jobs builds the image and pushes it to `ghcr.io/jk99z2/arcana-brew` (`:latest`, `:<version>` from `config/changelog.php`, `:sha-<commit>`). The VPS pulls it. Same layout as the Sastrio and laundry apps:
+
+```
+~/arcana/
+├── .env        settings and secrets (from deploy/arcana.env.example, chmod 600, never in git)
+├── src/        sparse clone of this repo: deploy/ and docker/backup/ only, read-only deploy key
+├── backups/    daily archives (database + uploads + Recetas), 14 days
+├── state/      live and previous image digest (rollback), hold flag, lock
+└── logs/       auto-update.log
+```
+
+`deploy/compose.yml` (project `arcana`): `arcana-app` on the shared `proxy` network with no published port, `arcana-db` (MySQL 8.4, only on the stack's own network) and `arcana-backup` (the same daily backup service as locally). The Cloudflare named tunnel (container `vps_tunnel` on `proxy`) reaches the app at `http://arcana-app:80`.
+
+### Behind the tunnel
+
+The tunnel speaks plain http to the container. With `TRUSTED_PROXIES=*` (set in production; empty locally), `App\Providers\ArcanaServiceProvider` trusts `X-Forwarded-For/Proto/Port` (not `X-Forwarded-Host`), so the request, session cookies (`SESSION_SECURE_COOKIE=true`) and links are https. With `CAFE_FORCE_URL=true`, every URL (links, canonical and `og:url`, sitemaps, JSON-LD, admin) is built from `APP_URL`, and `App\Http\Middleware\CanonicalHost` answers a GET/HEAD on any other host with a 301 to the same path on `APP_URL` (`/up` and non-GET requests excepted). Nothing else in the code names a host, so `APP_URL` is the only place the address lives. The WhatsApp cart link only uses the number. `tests/Feature/DeployUrlTest.php` covers both.
+
+### First install
+
+On the VPS (Ubuntu 24.04 with Docker, the `proxy` network and the tunnel already running):
+
+```bash
+# 1. Read-only deploy key; add the .pub in GitHub › arcana-brew › Settings › Deploy keys (no write access)
+ssh-keygen -t ed25519 -f ~/.ssh/arcana_deploy -N "" -C arcana-vps && cat ~/.ssh/arcana_deploy.pub
+
+# 2. Sparse clone of the scripts
+git clone --filter=blob:none --no-checkout -c core.sshCommand="ssh -i ~/.ssh/arcana_deploy -o IdentitiesOnly=yes" \
+    git@github.com:Jk99z2/arcana-brew.git ~/arcana/src
+git -C ~/arcana/src sparse-checkout set deploy docker/backup && git -C ~/arcana/src checkout main
+
+# 3. Install (creates ~/arcana/.env with generated secrets, pulls, starts, waits for health)
+~/arcana/src/deploy/bin/install --check
+~/arcana/src/deploy/bin/install --host arcana.ejp-dev.com
+~/arcana/src/deploy/bin/artisan make:filament-user
+~/arcana/src/deploy/bin/install --install-cron
+```
+
+If `install --check` can't pull the image, log in once with a GitHub token that has `read:packages`: `docker login ghcr.io -u Jk99z2`.
+
+Then add the tunnel route (Cloudflare Zero Trust › Networks › Tunnels › `vps` › Public hostnames): `arcana.ejp-dev.com` → `HTTP` `arcana-app:80`, placed **above** the `*.ejp-dev.com` catch-all. If the tunnel uses a `config.yml` ingress list instead, add `- hostname: arcana.ejp-dev.com` / `service: http://arcana-app:80` before the wildcard rule. Check with `deploy/bin/health`.
+
+To bring data from another machine, copy its backup archive into `~/arcana/backups/` and run `deploy/bin/restore <archive> --yes`.
+
+### Scripts (`~/arcana/src/deploy/bin/`)
+
+| Script | What it does |
+| --- | --- |
+| `install --check` / `--host <h>` / `--install-cron` | checks; first install; cron: `auto-update` every 5 min and `artisan schedule:run` every minute |
+| `update [--force]` | pulls the newest scripts (`git pull`) and image; if the image changed: backup (`-pre-update`), restart, wait for health, and go back to the old image if the new one isn't healthy. `--force` restarts with the same image (after editing `.env`). Resumes auto-update after a rollback |
+| `auto-update` | cron wrapper for `update --cron`; quiet unless something changed; log in `~/arcana/logs/auto-update.log` |
+| `rollback` | back to the image that ran before the last update and pause auto-update until the next `update`. Migrations are not undone: restore the `-pre-update` backup for that |
+| `backup [label]` / `backup --list` | backup now (the backup container also runs daily at `BACKUP_TIME`) |
+| `restore [archive] [--yes]` | list, show, or restore (stops the app, takes a `-pre-restore` backup, restores, starts it) |
+| `health` | containers, the menu page inside the app, the public address, last backup, disk, cron; exit 1 when something fails |
+| `artisan …` | `php artisan` in the running app as `www-data` |
+
+Releasing: merge to `main` → CI publishes → within 5 minutes `auto-update` pulls it, backs up and restarts. Bump `config/changelog.php` so the version tag and Novedades change.
+
+### Own domain later
+
+1. Add the domain to Cloudflare and a tunnel route for it → `HTTP` `arcana-app:80` (keep the `arcana.ejp-dev.com` route).
+2. In `~/arcana/.env`: `APP_URL=https://<new domain>`, then `deploy/bin/update --force`.
+3. The old subdomain now answers with a 301 to the new domain (same path), so links already shared keep working. Add the new domain in Google Search Console and submit `https://<new domain>/sitemap_index.xml`.
+
+### Production checklist
+
 - Every admin user has full access (`User::canAccessPanel()` returns true); only create accounts for people who should edit the site.
-- Put the app behind a reverse proxy with HTTPS.
+- Backups are on the same disk as the site: copy `~/arcana/backups` elsewhere now and then.
+- Keep a copy of `~/arcana/.env` (APP_KEY and database passwords) outside the VPS.
+- Running the local `docker-compose.yml` in production instead: set `APP_ENV=production`, `APP_DEBUG=false`, `TRUSTED_PROXIES=*`, `CAFE_FORCE_URL=true` and `APP_URL`, and remove the dev bind mounts.

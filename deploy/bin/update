@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Update Arcana Brew to the newest image (ARCANA_IMAGE in ~/arcana/.env, default :latest).
+#
+#   update            pull; if the image changed: backup, restart, health check, auto-rollback on failure
+#   update --force    also restart when the image is the same (after editing ~/arcana/.env)
+#   update --cron     used by auto-update: quiet when there is nothing new, and doesn't retry an
+#                     image that already failed (a manual update does)
+#
+# A manual update also resumes auto-update after a rollback.
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+source "$(dirname "$0")/_lib.sh"
+
+force=0 cron=0
+for arg in "$@"; do
+    case $arg in
+        --force) force=1 ;;
+        --cron) cron=1 ;;
+        -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+        *) die "unknown option $arg (see --help)" ;;
+    esac
+done
+need_env
+
+# 1) Newest scripts and compose file first, then run the new copy of this script
+if [ -z "${ARCANA_SRC_UPDATED:-}" ]; then
+    before=$(git -C "$SRC" rev-parse HEAD 2>/dev/null || echo none)
+    if git -C "$SRC" pull -q --ff-only 2>/dev/null; then
+        after=$(git -C "$SRC" rev-parse HEAD)
+        if [ "$before" != "$after" ]; then
+            log "scripts updated to $(git -C "$SRC" log -1 --format='%h %s')"
+            export ARCANA_SRC_CHANGED=1
+        fi
+    else
+        warn "couldn't update $SRC (git pull); going on with the scripts as they are"
+    fi
+    ARCANA_SRC_UPDATED=1 exec "$BIN/update" "$@"
+fi
+
+if [ "$cron" = 1 ]; then take_lock quiet; else take_lock; fi
+
+# 2) Pull and compare digests
+tag=$(image_tag)
+docker pull -q "$tag" >/dev/null || die "can't pull $tag (docker login ghcr.io?)"
+new=$(image_digest "$tag")
+[ -n "$new" ] || die "no digest for $tag"
+current=$(live_image)
+
+# auto-update doesn't retry an image that already failed its health check; a manual update does
+if [ "$cron" = 1 ] && [ "$new" = "$(cat "$STATE/failed" 2>/dev/null || true)" ]; then
+    exit 0
+fi
+
+if [ "$new" = "$current" ] && [ "$force" = 0 ]; then
+    [ "$cron" = 1 ] || log "already up to date (${new##*@})"
+    rm -f "$STATE/hold"
+    # Same image, but new scripts may have changed the compose file: apply it
+    if [ -n "${ARCANA_SRC_CHANGED:-}" ]; then
+        dc up -d --remove-orphans
+        wait_healthy || die "the app is not healthy after applying the new compose file (docker logs $APP)"
+    fi
+    exit 0
+fi
+
+# 3) Backup, switch, check
+if grep -qx arcana-backup <<<"$(docker ps --format '{{.Names}}')"; then
+    log "backup before updating"
+    dc exec -T backup sh /scripts/backup.sh pre-update || die "backup failed; not updating"
+fi
+
+if [ -n "$current" ] && [ "$current" != "$new" ]; then echo "$current" > "$STATE/previous"; fi
+echo "$new" > "$STATE/current"
+rm -f "$STATE/hold"
+
+log "updating to ${new##*@}"
+dc up -d --remove-orphans
+if wait_healthy; then
+    rm -f "$STATE/failed"
+    log "updated: $(docker exec "$APP" php -r 'echo (include "config/changelog.php")[0]["version"];' 2>/dev/null || echo '?') (${new##*@})"
+    docker image prune -f --filter "until=168h" >/dev/null 2>&1 || true
+    exit 0
+fi
+
+# 4) Failed: back to the image that was running
+if [ -n "$current" ] && [ "$current" != "$new" ]; then
+    warn "the new image is not healthy; going back to ${current##*@}"
+    echo "$current" > "$STATE/current"
+    echo "$new" > "$STATE/failed"
+    dc up -d app
+    wait_healthy || true
+    die "update failed and was rolled back. Database changes from new migrations stay; restore the pre-update backup if needed ($BIN/restore)"
+fi
+die "the app is not healthy (docker logs $APP)"

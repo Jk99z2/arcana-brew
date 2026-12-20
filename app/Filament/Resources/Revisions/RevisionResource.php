@@ -29,7 +29,7 @@ class RevisionResource extends Resource
 
     protected static ?string $slug = 'historial';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     public static function canCreate(): bool
     {
@@ -41,7 +41,7 @@ class RevisionResource extends Resource
         return $table
             ->defaultSort('id', 'desc')
             ->poll('15s')
-            ->description('Cada cambio guardado en Sitio y Menú. «Deshacer» vuelve a los valores anteriores de ese cambio.')
+            ->description('Cada cambio guardado en Sitio y Menú (productos y presentaciones). «Deshacer» vuelve a los valores anteriores de ese cambio.')
             ->columns([
                 TextColumn::make('created_at')
                     ->label('Cuándo')
@@ -62,19 +62,19 @@ class RevisionResource extends Resource
                     }),
                 TextColumn::make('label')
                     ->label('Qué')
-                    ->description(fn (Revision $record) => $record->subject === 'producto' ? 'Producto' : null)
+                    ->description(fn (Revision $record) => $record->subject === 'sitio' ? null : (History::SUBJECTS[$record->subject] ?? null))
                     ->searchable(),
                 TextColumn::make('changes')
                     ->label('Campos')
                     ->state(fn (Revision $record) => collect($record->changes)->keys()
-                        ->reject(fn ($f) => $f === 'sort')
+                        ->reject(fn ($f) => in_array($f, ['sort', 'menu_item_id'], true))
                         ->map(fn ($f) => History::label($f))
                         ->implode(', '))
                     ->wrap()
                     ->limit(80),
             ])
             ->filters([
-                SelectFilter::make('subject')->label('Sección')->options(['sitio' => 'Sitio', 'producto' => 'Menú']),
+                SelectFilter::make('subject')->label('Sección')->options(['sitio' => 'Sitio', 'producto' => 'Menú: productos', 'presentacion' => 'Menú: presentaciones']),
             ])
             ->recordActions([
                 Action::make('details')

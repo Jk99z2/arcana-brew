@@ -53,4 +53,13 @@ find /data/storage/public -mindepth 1 -delete
 cp -a "$work/uploads/." /data/storage/public/
 chown -R 33:33 /data/storage/public   # www-data in the app container
 
+# Archives from before Recetas have no recetas/ folder: the current files are left as they are
+if [ -d "$work/recetas" ]; then
+    echo "[restore] Recetas files..."
+    mkdir -p /data/storage/private/recetas
+    find /data/storage/private/recetas -mindepth 1 -delete
+    cp -a "$work/recetas/." /data/storage/private/recetas/
+    chown -R 33:33 /data/storage/private
+fi
+
 echo "[restore] Done. Start the app: docker compose start app"

@@ -13,7 +13,7 @@ class StructuredData
     {
         $home = url('/');
         $available = array_filter($cafe['menu'], fn ($item) => $item['available']);
-        $prices = array_column($available ?: $cafe['menu'], 'price');
+        $prices = array_column(array_merge([], ...array_column($available ?: $cafe['menu'], 'variants')), 'price');
 
         $business = array_filter([
             '@type'          => 'CafeOrCoffeeShop',
@@ -89,13 +89,21 @@ class StructuredData
             'name'        => $item['name'],
             'description' => filled($item['description']) ? $item['description'] : null,
             'image'       => $item['image'] ? asset($item['image']) : null,
-            'offers'      => [
-                '@type'         => 'Offer',
-                'price'         => number_format($item['price'], 2, '.', ''),
-                'priceCurrency' => 'MXN',
-                'availability'  => $item['available'] ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-            ],
+            'offers'      => count($item['variants']) === 1
+                ? self::offer($item, $item['variants'][0])
+                : array_map(fn ($variant) => ['name' => $variant['label']] + self::offer($item, $variant), $item['variants']),
         ], fn ($value) => $value !== null);
+    }
+
+    /** One presentación (botella, vaso...) as an Offer */
+    private static function offer(array $item, array $variant): array
+    {
+        return [
+            '@type'         => 'Offer',
+            'price'         => number_format($variant['price'], 2, '.', ''),
+            'priceCurrency' => 'MXN',
+            'availability'  => $item['available'] ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+        ];
     }
 
     /**

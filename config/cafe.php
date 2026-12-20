@@ -1,7 +1,6 @@
 <?php
 
 // Defaults. Anything saved under Sitio in the admin (/admin) overrides these.
-// The menu below only seeds the menu_items table on the first migration; edit it under Menú.
 return [
     'name'      => 'Arcana Brew',
     'tagline'   => 'Tu café, a otro nivel.',
@@ -25,16 +24,47 @@ return [
         'tiktok'    => 'https://tiktok.com/@',
     ],
 
-    // tone: crema | sage | tan | bronze   (controls card background, like the mockup)
-    // image: set photos in the admin. Without one, a generic cup icon is shown.
+    // Starting menu. It only seeds the menu_items and menu_item_variants tables on a fresh install
+    // (and `php artisan arcana:cargar-menu` loads it over an existing menu); edit it under Menú.
+    // Prices and costs: "nivel MEDIA" of costos_cafe_oficina.xlsx (Dec 2026). Cost = "Costo total"
+    // per piece, envase and 10 % merma included.
+    // tone: crema | sage | tan | bronze (card background). Variants: temperature frio | caliente,
+    // container pet | vaso | vaso_papel. available false = loaded but not shown on the page yet.
     'menu' => [
-        ['id' => 'espresso',   'name' => 'Espresso',       'description' => 'Intenso, puro, clásico.',               'price' => 35,  'tone' => 'crema',  'image' => null],
-        ['id' => 'americano',  'name' => 'Americano',      'description' => 'Café y agua, equilibrio perfecto.',     'price' => 40,  'tone' => 'sage',   'image' => null],
-        ['id' => 'latte',      'name' => 'Latte',          'description' => 'Espresso + leche vaporizada.',          'price' => 55,  'tone' => 'tan',    'image' => null],
-        ['id' => 'capuccino',  'name' => 'Cappuccino',     'description' => 'Espresso, leche y espuma.',             'price' => 55,  'tone' => 'sage',   'image' => null],
-        ['id' => 'cold-brew',  'name' => 'Cold Brew',      'description' => 'Suave, refrescante, lleno de sabor.',   'price' => 50,  'tone' => 'crema',  'image' => null],
-        ['id' => 'cafe-leche', 'name' => 'Café con leche', 'description' => 'Café suave con leche caliente o fría.', 'price' => 45,  'tone' => 'tan',    'image' => null],
-        ['id' => 'matcha',     'name' => 'Matcha Latte',   'description' => 'Té matcha + leche.',                    'price' => 50,  'tone' => 'sage',   'image' => null],
-        ['id' => 'grano',      'name' => 'Café en grano',  'description' => 'Lleva la experiencia a casa.',          'price' => 220, 'tone' => 'bronze', 'image' => null],
+        ['name' => 'Cold brew latte natural', 'category' => 'Cold brew latte', 'tone' => 'tan', 'description' => 'Cold brew con leche fría.', 'variants' => [
+            ['temperature' => 'frio', 'container' => 'pet', 'price' => 45, 'cost' => 20.32],
+        ]],
+        ['name' => 'Cold brew latte vainilla', 'category' => 'Cold brew latte', 'tone' => 'tan', 'description' => 'Cold brew con leche y jarabe de vainilla.', 'variants' => [
+            ['temperature' => 'frio', 'container' => 'pet', 'price' => 45, 'cost' => 21.18],
+        ]],
+        ['name' => 'Cold brew latte caramelo', 'category' => 'Cold brew latte', 'tone' => 'tan', 'description' => 'Cold brew con leche y caramelo.', 'variants' => [
+            ['temperature' => 'frio', 'container' => 'pet', 'price' => 50, 'cost' => 22.63],
+        ]],
+        ['name' => 'Latte natural', 'category' => 'Latte', 'tone' => 'sage', 'description' => 'Espresso con leche.', 'variants' => [
+            ['temperature' => 'frio', 'container' => 'vaso', 'price' => 40, 'cost' => 19.07],
+            ['temperature' => 'caliente', 'container' => 'vaso_papel', 'price' => 40, 'cost' => 19.75, 'available' => false],
+        ]],
+        ['name' => 'Latte vainilla', 'category' => 'Latte', 'tone' => 'sage', 'description' => 'Espresso, leche y jarabe de vainilla.', 'variants' => [
+            ['temperature' => 'frio', 'container' => 'vaso', 'price' => 40, 'cost' => 19.93],
+            ['temperature' => 'caliente', 'container' => 'vaso_papel', 'price' => 45, 'cost' => 20.60, 'available' => false],
+        ]],
+        ['name' => 'Latte caramelo', 'category' => 'Latte', 'tone' => 'sage', 'description' => 'Espresso, leche y caramelo.', 'variants' => [
+            ['temperature' => 'frio', 'container' => 'vaso', 'price' => 45, 'cost' => 21.38],
+            ['temperature' => 'caliente', 'container' => 'vaso_papel', 'price' => 45, 'cost' => 22.06, 'available' => false],
+        ]],
+        ['name' => 'Americano', 'category' => 'Clásicos', 'tone' => 'crema', 'description' => 'Espresso y agua.', 'variants' => [
+            ['temperature' => 'frio', 'container' => 'vaso', 'price' => 30, 'cost' => 12.91],
+            ['temperature' => 'caliente', 'container' => 'vaso_papel', 'price' => 25, 'cost' => 12.05, 'available' => false],
+        ]],
+        ['name' => 'Americano pintado', 'category' => 'Clásicos', 'tone' => 'crema', 'description' => 'Americano con un toque de leche.', 'variants' => [
+            ['temperature' => 'frio', 'container' => 'vaso', 'price' => 30, 'cost' => 13.90],
+            ['temperature' => 'caliente', 'container' => 'vaso_papel', 'price' => 30, 'cost' => 13.04, 'available' => false],
+        ]],
+        ['name' => 'Café con leche', 'category' => 'Clásicos', 'tone' => 'crema', 'description' => 'Espresso, agua caliente y leche.', 'variants' => [
+            ['temperature' => 'caliente', 'container' => 'vaso_papel', 'price' => 35, 'cost' => 16.71, 'available' => false],
+        ]],
+        ['name' => 'Capuchino', 'category' => 'Clásicos', 'tone' => 'crema', 'description' => 'Espresso con leche vaporizada y espuma.', 'variants' => [
+            ['temperature' => 'caliente', 'container' => 'vaso_papel', 'price' => 35, 'cost' => 17.44, 'available' => false],
+        ]],
     ],
 ];

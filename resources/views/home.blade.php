@@ -60,8 +60,7 @@
                 @foreach ($items as $item)
                     <article class="menu-card tone-{{ $item['tone'] ?? 'crema' }} @unless ($item['available']) is-soldout @endunless"
                              data-id="{{ $item['id'] }}"
-                             data-name="{{ $item['name'] }}"
-                             data-price="{{ $item['price'] }}">
+                             data-name="{{ $item['name'] }}">
 
                         <div class="menu-card__media">
                             @if (!empty($item['image']))
@@ -75,16 +74,33 @@
                         <p>{{ $item['description'] }}</p>
 
                         <div class="menu-card__foot">
-                            <span class="price">{{ $cafe['currency'] }}{{ number_format($item['price'], fmod($item['price'], 1) ? 2 : 0) }}</span>
-                            @if ($item['available'])
-                                <div class="stepper">
-                                    <button type="button" data-minus aria-label="Quitar uno" disabled>−</button>
-                                    <span data-qty>0</span>
-                                    <button type="button" data-plus aria-label="Agregar uno">+</button>
-                                </div>
-                            @else
+                            {{-- One row per presentación (botella, vaso...), each with its own price and + / − --}}
+                            <ul class="variants">
+                                @foreach ($item['variants'] as $variant)
+                                    <li class="variant"
+                                        data-id="{{ $variant['id'] }}"
+                                        data-name="{{ $item['name'] }} · {{ $variant['label'] }}"
+                                        data-price="{{ $variant['price'] }}">
+                                        <div class="variant__head">
+                                            @if (!empty($variant['image']))
+                                                <img class="variant__img" src="{{ asset($variant['image']) }}" alt="{{ $item['name'] }} · {{ $variant['label'] }}" loading="lazy">
+                                            @endif
+                                            <span class="variant__label">{{ $variant['label'] }}</span>
+                                            <span class="price">{{ $cafe['currency'] }}{{ number_format($variant['price'], fmod($variant['price'], 1) ? 2 : 0) }}</span>
+                                        </div>
+                                        @if ($item['available'])
+                                            <div class="stepper">
+                                                <button type="button" data-minus aria-label="Quitar uno" disabled>−</button>
+                                                <span data-qty>0</span>
+                                                <button type="button" data-plus aria-label="Agregar uno">+</button>
+                                            </div>
+                                        @endif
+                                    </li>
+                                @endforeach
+                            </ul>
+                            @unless ($item['available'])
                                 <span class="soldout">Agotado</span>
-                            @endif
+                            @endunless
                         </div>
                     </article>
                 @endforeach
@@ -181,7 +197,7 @@
     const cfg = @json(['whatsapp' => $cafe['whatsapp'], 'name' => $cafe['name'], 'currency' => $cafe['currency']]);
 
     const money = n => cfg.currency + Number(n).toLocaleString('es-MX');
-    const cart = new Map(); // id -> { id, name, price, qty }
+    const cart = new Map(); // presentación id -> { id, name, price, qty }
 
     const bar        = document.getElementById('cart-bar');
     const drawer     = document.getElementById('cart-drawer');
@@ -202,11 +218,11 @@
     }
 
     function render() {
-        // Card steppers
-        document.querySelectorAll('.menu-card:not(.is-soldout)').forEach(card => {
-            const q = qtyOf(card.dataset.id);
-            card.querySelector('[data-qty]').textContent = q;
-            card.querySelector('[data-minus]').disabled = q === 0;
+        // Steppers of each presentación
+        document.querySelectorAll('.menu-card:not(.is-soldout) .variant').forEach(row => {
+            const q = qtyOf(row.dataset.id);
+            row.querySelector('[data-qty]').textContent = q;
+            row.querySelector('[data-minus]').disabled = q === 0;
         });
 
         // Totals
@@ -259,15 +275,15 @@
         });
     }
 
-    // Wire up menu cards
-    document.querySelectorAll('.menu-card:not(.is-soldout)').forEach(card => {
+    // Wire up each presentación (botella, vaso...) of the menu cards
+    document.querySelectorAll('.menu-card:not(.is-soldout) .variant').forEach(row => {
         const item = {
-            id: card.dataset.id,
-            name: card.dataset.name,
-            price: Number(card.dataset.price),
+            id: row.dataset.id,
+            name: row.dataset.name,
+            price: Number(row.dataset.price),
         };
-        card.querySelector('[data-plus]').addEventListener('click', () => setQty(item, qtyOf(item.id) + 1));
-        card.querySelector('[data-minus]').addEventListener('click', () => setQty(item, qtyOf(item.id) - 1));
+        row.querySelector('[data-plus]').addEventListener('click', () => setQty(item, qtyOf(item.id) + 1));
+        row.querySelector('[data-minus]').addEventListener('click', () => setQty(item, qtyOf(item.id) - 1));
     });
 
     // Drawer open/close

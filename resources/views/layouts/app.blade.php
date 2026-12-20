@@ -149,7 +149,9 @@
         .menu-card.is-soldout .menu-card__media,
         .menu-card.is-soldout h3,
         .menu-card.is-soldout p,
-        .menu-card.is-soldout .price { opacity: .5; }
+        .menu-card.is-soldout .price,
+        .menu-card.is-soldout .variant__label { opacity: .5; }
+        .menu-card.is-soldout .variant__img { filter: grayscale(1); }
         .menu-card.is-soldout .menu-card__media img { filter: grayscale(1); }
         .soldout {
             background: var(--cafe); color: var(--crema-claro); border-radius: 999px;
@@ -169,6 +171,12 @@
             display: flex; flex-direction: column; align-items: center; gap: .6rem;
         }
         .price { font-weight: 800; font-size: 1.05rem; }
+        .variants { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: .7rem; }
+        .variant { display: flex; flex-direction: column; align-items: center; gap: .4rem; }
+        .variant + .variant { padding-top: .7rem; border-top: 1px dashed var(--crema-oscuro); }
+        .variant__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .2rem .5rem; }
+        .variant__label { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+        .variant__img { width: 32px; height: 32px; object-fit: contain; }
         .stepper {
             display: inline-flex; align-items: center; gap: .2rem;
             background: var(--crema-claro); border-radius: 999px; padding: .2rem;

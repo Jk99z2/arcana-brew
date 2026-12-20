@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\MenuItem;
+use App\Models\MenuItemVariant;
 use App\Models\Revision;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -35,12 +36,20 @@ class History
         'privacy_text' => 'Aviso de privacidad', 'terms_text' => 'Términos y condiciones', 'hours' => 'Horario', 'maps_url' => 'Enlace de Google Maps',
         'description' => 'Descripción', 'price' => 'Precio', 'tone' => 'Color de tarjeta', 'image' => 'Foto',
         'available' => 'Disponible', 'category' => 'Categoría',
+        'cost' => 'Costo', 'temperature' => 'Temperatura', 'container' => 'Envase', 'variants' => 'Presentaciones',
+        'margin_low' => 'Ventas: margen bajo', 'margin_mid' => 'Ventas: margen bueno',
     ];
+
+    /** Subjects of the Historial: what each kind of revision is about */
+    public const SUBJECTS = ['sitio' => 'Sitio', 'producto' => 'Producto', 'presentacion' => 'Presentación'];
 
     /** Fields holding a path on the "public" disk */
     public const FILE_FIELDS = ['hero_image', 'logo', 'favicon', 'share_image', 'image'];
 
-    private const PRODUCT_FIELDS = ['name', 'description', 'price', 'tone', 'image', 'available', 'category'];
+    // (Revisions from before presentaciones also hold `price`: shown, but no longer undone)
+    private const PRODUCT_FIELDS = ['name', 'description', 'tone', 'image', 'available', 'category'];
+
+    private const VARIANT_FIELDS = ['temperature', 'container', 'price', 'cost', 'image', 'available'];
 
     /** Set while undo() runs so the resulting product change is labelled as an undo */
     private static bool $undoing = false;
@@ -69,8 +78,12 @@ class History
 
         $changes = self::diff($old, $new);
         if ($action === 'deleted') {
-            // Keep the position so undoing a delete puts the product back where it was
+            // Keep the position so undoing a delete puts the product back where it was,
+            // and its presentaciones (the database deletes them with the product)
             $changes['sort'] = [$item->getRawOriginal('sort'), null];
+            if ($item->deletedVariants) {
+                $changes['variants'] = [$item->deletedVariants, null];
+            }
         }
 
         // Reordering only changes `sort`: not worth an entry
@@ -79,6 +92,44 @@ class History
         }
 
         self::record('producto', $item->getKey(), $item->getRawOriginal('name') ?: $item->name, self::$undoing ? 'restored' : $action, $changes);
+    }
+
+    public static function recordVariant(MenuItemVariant $variant, string $action): void
+    {
+        $old = $action === 'created' ? [] : self::variantFields($variant->getRawOriginal());
+        $new = $action === 'deleted' ? [] : self::variantFields($variant->getAttributes());
+
+        $changes = self::diff($old, $new);
+        // Reordering only changes `sort`: not worth an entry
+        if (! $changes) {
+            return;
+        }
+        if ($action === 'deleted') {
+            // Undoing a delete needs the product and the position
+            $changes['menu_item_id'] = [$variant->getRawOriginal('menu_item_id'), null];
+            $changes['sort'] = [$variant->getRawOriginal('sort'), null];
+        }
+
+        // A product deleted with all its presentaciones is one entry (recordProduct), not one per presentación
+        $item = MenuItem::find($variant->getRawOriginal('menu_item_id') ?? $variant->menu_item_id);
+        if ($action === 'deleted' && ! $item) {
+            return;
+        }
+
+        $label = ($item?->name ?? 'Producto').' · '.MenuItemVariant::label(
+            $variant->getRawOriginal('container') ?? $variant->container,
+            $variant->getRawOriginal('temperature') ?? $variant->temperature,
+        );
+
+        self::record('presentacion', $variant->getKey(), $label, self::$undoing ? 'restored' : $action, $changes);
+    }
+
+    /** Presentaciones of a product, as stored, for a delete revision. */
+    public static function variantsSnapshot(MenuItem $item): array
+    {
+        return $item->variants()->get()
+            ->map(fn (MenuItemVariant $v) => [...self::variantFields($v->getAttributes()), 'sort' => $v->sort])
+            ->all();
     }
 
     /** Apply the "old" side of a revision. The undo is itself recorded. */
@@ -97,14 +148,25 @@ class History
             return;
         }
 
-        $item = MenuItem::find($revision->subject_id);
-
         self::$undoing = true;
         try {
-            self::undoProduct($revision, $item, $old);
+            if ($revision->subject === 'presentacion') {
+                self::undoVariant($revision, MenuItemVariant::find($revision->subject_id), $old);
+            } else {
+                self::undoProduct($revision, MenuItem::find($revision->subject_id), $old);
+            }
         } finally {
             self::$undoing = false;
         }
+    }
+
+    private static function undoVariant(Revision $revision, ?MenuItemVariant $variant, array $old): void
+    {
+        match (self::effectiveAction($revision)) {
+            'created' => $variant?->delete(),
+            'deleted' => MenuItemVariant::create(Arr::only($old, [...self::VARIANT_FIELDS, 'menu_item_id', 'sort'])),
+            default => $variant?->update(Arr::only($old, self::VARIANT_FIELDS)),
+        };
     }
 
     private static function undoProduct(Revision $revision, ?MenuItem $item, array $old): void
@@ -112,17 +174,45 @@ class History
         match (self::effectiveAction($revision)) {
             // Undo a creation: remove the product
             'created' => $item?->delete(),
-            // Undo a deletion: bring it back with its old values and position
-            'deleted' => MenuItem::create(Arr::only($old, [...self::PRODUCT_FIELDS, 'sort'])),
+            // Undo a deletion: bring it back with its old values, position and presentaciones
+            'deleted' => self::restoreProduct($old),
             // Undo an edit (canUndo() guarantees the product still exists)
             default => $item?->update(Arr::only($old, self::PRODUCT_FIELDS)),
         };
+    }
+
+    private static function restoreProduct(array $old): void
+    {
+        $item = MenuItem::create(Arr::only($old, [...self::PRODUCT_FIELDS, 'sort']));
+
+        // Quietly: the product's own entry already says it came back
+        MenuItemVariant::withoutEvents(function () use ($item, $old) {
+            foreach ((array) ($old['variants'] ?? []) as $variant) {
+                $item->variants()->create(Arr::only($variant, [...self::VARIANT_FIELDS, 'sort']));
+            }
+        });
     }
 
     public static function canUndo(Revision $revision): bool
     {
         if ($revision->subject === 'sitio') {
             return true;
+        }
+
+        if ($revision->subject === 'presentacion') {
+            $exists = MenuItemVariant::whereKey($revision->subject_id)->exists();
+            $productId = $revision->changes['menu_item_id'][0] ?? null;
+
+            return match (self::effectiveAction($revision)) {
+                'created' => $exists,
+                // The product must still be there, without another presentación in that place
+                'deleted' => ! $exists && $productId && MenuItem::whereKey($productId)->exists()
+                    && MenuItemVariant::where('menu_item_id', $productId)
+                        ->where('container', $revision->changes['container'][0] ?? null)
+                        ->where('temperature', $revision->changes['temperature'][0] ?? null)
+                        ->doesntExist(),
+                default => $exists,
+            };
         }
 
         $exists = MenuItem::whereKey($revision->subject_id)->exists();
@@ -141,7 +231,7 @@ class History
             return $revision->action;
         }
 
-        $changes = array_diff_key($revision->changes, ['sort' => true]);
+        $changes = array_diff_key($revision->changes, ['sort' => true, 'menu_item_id' => true, 'variants' => true]);
         $olds = array_filter(array_column($changes, 0), fn ($v) => $v !== null);
         $news = array_filter(array_column($changes, 1), fn ($v) => $v !== null);
 
@@ -166,12 +256,27 @@ class History
         self::prune();
     }
 
+    private static function variantFields(array $attributes): array
+    {
+        $snap = Arr::only($attributes, self::VARIANT_FIELDS);
+        foreach (['price', 'cost'] as $money) {
+            if (array_key_exists($money, $snap)) {
+                $snap[$money] = is_numeric($snap[$money]) ? number_format((float) $snap[$money], 2, '.', '') : null;
+            }
+        }
+        if (array_key_exists('available', $snap)) {
+            $snap['available'] = (bool) $snap['available'];
+        }
+        if (array_key_exists('temperature', $snap)) {
+            $snap['temperature'] = filled($snap['temperature']) ? $snap['temperature'] : null;
+        }
+
+        return $snap;
+    }
+
     private static function productSnapshot(array $attributes): array
     {
         $snap = Arr::only($attributes, self::PRODUCT_FIELDS);
-        if (isset($snap['price'])) {
-            $snap['price'] = number_format((float) $snap['price'], 2, '.', '');
-        }
         if (array_key_exists('available', $snap)) {
             $snap['available'] = (bool) $snap['available'];
         }
@@ -197,7 +302,7 @@ class History
         return $changes;
     }
 
-    /** Keep the newest KEEP revisions and delete uploads nothing references any more. */
+    /** Keep the newest KEEP revisions and delete (older) uploads nothing references any more. */
     private static function prune(): void
     {
         $cutoff = Revision::orderByDesc('id')->skip(self::KEEP)->value('id');
@@ -205,10 +310,13 @@ class History
             Revision::where('id', '<=', $cutoff)->delete();
         }
 
+        // Uploads younger than an hour are kept: a save in progress may not have stored their
+        // path yet (a product's photo is on disk before its presentaciones' rows exist)
         $disk = Storage::disk('public');
         $used = self::referencedFiles();
+        $cutoff = now()->subHour()->getTimestamp();
         foreach ($disk->files(CafeSettings::UPLOAD_DIR) as $file) {
-            if (! isset($used[$file])) {
+            if (! isset($used[$file]) && $disk->lastModified($file) < $cutoff) {
                 $disk->delete($file);
             }
         }
@@ -218,13 +326,19 @@ class History
     private static function referencedFiles(): array
     {
         $paths = Arr::only(app(CafeSettings::class)->formState(), CafeSettings::FILES);
-        $paths = [...array_values($paths), ...MenuItem::pluck('image')->all()];
+        $paths = [...array_values($paths), ...MenuItem::pluck('image')->all(), ...MenuItemVariant::pluck('image')->all()];
 
         DB::table('revisions')->orderBy('id')->select('changes')->each(function ($row) use (&$paths) {
             foreach (json_decode($row->changes, true) as $field => [$old, $new]) {
                 if (in_array($field, self::FILE_FIELDS, true)) {
                     $paths[] = $old;
                     $paths[] = $new;
+                }
+                // A deleted product keeps its presentaciones' photos for an undo
+                if ($field === 'variants' && is_array($old)) {
+                    foreach ($old as $variant) {
+                        $paths[] = $variant['image'] ?? null;
+                    }
                 }
             }
         });

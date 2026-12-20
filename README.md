@@ -15,12 +15,13 @@ Versión actual: ver `config/changelog.php` o **Novedades** en el panel.
 El panel está en **/admin** (en este equipo: http://localhost:8080/admin). Entra con tu correo y contraseña.
 Si no tienes usuario, pídeselo a quien instaló el sitio.
 
-En el menú lateral hay cuatro secciones:
+En el menú lateral hay cinco secciones:
 
 | Sección | Para qué sirve |
 | --- | --- |
-| **Sitio** | Datos del negocio, portada y colores |
-| **Menú** | Productos, precios y fotos |
+| **Sitio** | Datos del negocio, portada, colores y niveles de margen |
+| **Menú** | Productos, presentaciones (botella, vaso…), precios, costos y fotos |
+| **Recetas** | Recetas de cada presentación, en texto o en un archivo |
 | **Historial** | Ver y deshacer cambios |
 | **Novedades** | Qué hay de nuevo en cada versión del sitio |
 
@@ -34,7 +35,7 @@ En **Sitio** y al crear o editar un producto, a la derecha aparece la **Vista pr
 
 ## Sitio
 
-Tiene cinco pestañas. Al terminar, presiona **Guardar cambios** (o Ctrl+S). **Ver sitio** abre la página pública en otra pestaña.
+Tiene seis pestañas. Al terminar, presiona **Guardar cambios** (o Ctrl+S). **Ver sitio** abre la página pública en otra pestaña.
 
 **Negocio**
 - **Nombre del negocio**: aparece en el logo de texto y en el mensaje de WhatsApp.
@@ -65,31 +66,55 @@ Tiene cinco pestañas. Al terminar, presiona **Guardar cambios** (o Ctrl+S). **V
 - 14 colores que usa toda la página. Haz clic en el círculo para elegir o escribe el código (ej. `#264429`).
 - **Original** junto a cada color lo regresa al color de fábrica.
 
+**Ventas**
+- **Niveles de margen**: con qué colores se ve el margen de cada presentación en la tabla del Menú. Menos del margen bajo, rojo; desde el margen bueno, verde; entre los dos, ámbar. Vienen como en la hoja de costos: 30 % y 50 %.
+- Nada de esta pestaña aparece en la página pública.
+
 ## Menú
 
-- **Crear producto**: nombre, precio (acepta centavos, ej. `42.50`), descripción, categoría, color de tarjeta y foto.
-- **Disponible**: apágalo cuando un producto se acabe. Sigue apareciendo en la página, pero con la etiqueta «Agotado» y sin botones para pedirlo. Se puede cambiar directo en la tabla, sin entrar al producto.
-- **Categoría** (opcional): escribe o elige una (ej. Calientes, Fríos, Panadería). En la página los productos se agrupan bajo ese título. El orden de las categorías sigue el orden de la tabla: la categoría del primer producto va primero. Sin categorías el menú se ve como siempre.
+Cada **producto** es una bebida del menú (ej. Latte vainilla). Cada producto tiene una o varias **presentaciones**: la forma en que se vende, con su propio precio.
+
+- **Crear producto**: nombre, categoría, descripción, color de tarjeta, foto y sus presentaciones.
+- **Presentaciones**: en cada una eliges el **envase** (Botella, Vaso o Vaso de papel), la **temperatura** (Frío, Caliente o sin indicar), el **precio** y el **costo** (acepta centavos, ej. `20.32`). Debajo del costo se ve el margen: cuánto queda de cada venta.
+  - **Encendida**: apágala cuando no haya de esa presentación (ej. sin botellas esta semana). Apagada no aparece en la página; el resto del producto sigue a la venta.
+  - **Foto de la presentación** (opcional): por ejemplo, la botella. Sin foto, en la página se usa la del producto.
+  - **Agregar presentación** suma otra; con las flechas se cambia el orden; el bote de basura la quita. No puede haber dos con el mismo envase y la misma temperatura.
+  - Un producto sin presentaciones encendidas no aparece en la página (así el capuchino y lo caliente en vaso de papel esperan apagados hasta que los vendan).
+- **Costo y margen**: el costo es lo que cuesta preparar una pieza (café, leche, envase, merma). Solo se ve en el panel, nunca en la página. Margen = (precio − costo) ÷ precio.
+- **La tabla** muestra las presentaciones de cada producto con su precio y su margen, en rojo, ámbar o verde según los niveles de **Sitio › Ventas**. En gris: sin costo o apagada.
+- **Disponible** (del producto): apágalo cuando se acabe. Sigue apareciendo en la página, pero con la etiqueta «Agotado» y sin botones para pedirlo. Se puede cambiar directo en la tabla, sin entrar al producto.
+- **Categoría** (opcional): escribe o elige una (ej. Cold brew latte, Latte, Clásicos). En la página los productos se agrupan bajo ese título. El orden de las categorías sigue el orden de la tabla: la categoría del primer producto va primero.
 - **Varios a la vez**: marca las casillas de varios productos y usa el menú de acciones para **Cambiar categoría**, **Marcar como agotados** o **Marcar como disponibles**.
 - **Filtros**: arriba de la tabla puedes ver solo una categoría, o solo los agotados.
-- **Editar / Borrar** en cada fila.
+- **Editar / Borrar** en cada fila. Borrar un producto borra también sus presentaciones; se puede deshacer desde el Historial.
 - **Cambiar el orden**: presiona el botón de flechas ↑↓ arriba de la tabla y arrastra los productos. El orden es el mismo en la página.
 - Fotos: JPG, PNG o WebP, máximo 8 MB. Sin foto se muestra un ícono de taza.
-- Puedes subir las fotos tal cual salen del teléfono: al guardar se reducen automáticamente (productos a 800 px, portada a 1600 px, logo a 600 px), se giran si el teléfono las guardó de lado y se convierten a WebP, que pesa mucho menos. Una foto de 4 MB queda en unos 30–100 KB.
+- Puedes subir las fotos tal cual salen del teléfono: al guardar se reducen automáticamente (productos y presentaciones a 800 px, portada a 1600 px, logo a 600 px), se giran si el teléfono las guardó de lado y se convierten a WebP, que pesa mucho menos. Una foto de 4 MB queda en unos 30–100 KB.
+- **En la página**, cada tarjeta muestra sus presentaciones con su precio y sus botones + y −. El pedido de WhatsApp dice cuál se eligió, por ejemplo «2 x Latte vainilla · Vaso frío ($80)».
+- **Ventas en termo**: no son una presentación. Regístralas como la bebida en botella, o en vaso si no tiene botella, y cambia el precio a mano cuando lleguen los pedidos al panel.
+
+## Recetas
+
+Empieza vacía: llénala cuando quieras. Las recetas no cambian precios ni costos y solo se ven en el panel.
+
+- **Crear receta**: nombre, la presentación a la que pertenece (opcional), ingredientes, preparación y notas.
+- **Archivo** (opcional): sube tu receta como PDF, imagen, Excel o Word (máximo 20 MB). **Descargar** en la tabla lo baja de nuevo.
+- Los archivos no se publican en la página y entran en el respaldo diario.
 
 ## Historial
 
-Cada vez que alguien guarda algo en Sitio o en el Menú queda un registro: **cuándo**, **quién**, **qué** y **qué campos** cambiaron. La lista se actualiza sola.
+Cada vez que alguien guarda algo en Sitio o en el Menú (productos y presentaciones) queda un registro: **cuándo**, **quién**, **qué** y **qué campos** cambiaron. La lista se actualiza sola.
 
 - **Ver** muestra el valor de antes y el de después (las fotos y colores se ven como imagen).
 - **Deshacer** regresa los valores de antes de ese cambio. Deshacer también queda registrado, así que se puede deshacer a su vez.
-  - Si deshaces la creación de un producto, se borra. Si deshaces un borrado, el producto vuelve en su lugar.
+  - Si deshaces la creación de un producto, se borra. Si deshaces un borrado, el producto vuelve en su lugar, con sus presentaciones.
+  - Los cambios de una presentación (precio, costo, encendida…) aparecen con el nombre del producto y la presentación, ej. «Latte vainilla · Vaso frío», y se deshacen igual.
 - El historial guarda los **300 cambios más recientes**.
 - Cambiar el orden del menú no aparece en el historial.
 
 ## Respaldos
 
-Cada noche (3:00 a.m.) se guarda automáticamente una copia de todo: menú, configuración del sitio, historial, usuarios y fotos. Se conservan las de los últimos 14 días. Si algo sale mal y hay que regresar a un día anterior, pídeselo a quien administra el servidor (ver «Restore» en la Part 2).
+Cada noche (3:00 a.m.) se guarda automáticamente una copia de todo: menú, configuración del sitio, historial, usuarios, fotos y archivos de recetas. Se conservan las de los últimos 14 días. Si algo sale mal y hay que regresar a un día anterior, pídeselo a quien administra el servidor (ver «Restore» en la Part 2).
 
 ## Novedades
 
@@ -137,21 +162,27 @@ docker compose exec app php artisan view:clear
 Public page  GET /  → MenuController → CafeSettings::all() → home.blade.php
 Admin        /admin → Filament panel (AdminPanelProvider)
                Sitio      Pages/ManageSite      → CafeSettings::save()  ─┐
-               Menú       Resources/MenuItems   → MenuItem model events ─┼→ History (revisions table)
+               Menú       Resources/MenuItems   → MenuItem + MenuItemVariant events ─┼→ History (revisions table)
+               Recetas    Resources/Recipes     → Recipe (files on the private "local" disk)
                Historial  Resources/Revisions   → History::undo()       ─┘
                Novedades  Pages/Novedades       ← config/changelog.php
 Preview      GET /admin/preview → PreviewController: home.blade.php with the unsaved draft
 ```
 
 - **`App\Support\CafeSettings`**: defaults from `config/cafe.php` merged with the `settings` table (key/value JSON). `all()` returns what the views need; `resolve()` does the same for any state, which is how the preview renders unsaved values. Colors are re-validated as hex before reaching the `<style>` block.
-- **`menu_items`** table, `App\Models\MenuItem`. The menu in `config/cafe.php` only seeds it on the first migration.
-- **History** (`App\Support\History`, `revisions` table): records `{field: [old, new]}` for every settings save and product create/update/delete (sort-only updates are skipped). `undo()` applies the old side and records itself as `restored`. Keeps the newest 300 revisions.
+- **`menu_items`** table, `App\Models\MenuItem`: one drink/product (name, category, description, photo, available). Prices live in its presentaciones.
+- **`menu_item_variants`** table, `App\Models\MenuItemVariant`: a presentación = container (`pet` Botella, `vaso` Vaso, `vaso_papel` Vaso de papel) × temperature (`frio`, `caliente` or none), unique per product, with `price`, `cost` (admin only, never sent to the public page), optional `image` and `available` (off = not on the page). `CafeSettings::resolve()` keeps only the ones turned on and drops products left without any; the cart is keyed by presentación id. Edited in Menú with a relationship Repeater; the table shows each one's margin, colored by `margin_low` / `margin_mid` (Sitio › Ventas).
+- **Starting menu**: `config/cafe.php` `menu` (drinks with their presentaciones, prices and costs from the cost spreadsheet's MEDIA level) is inserted by the migration `2026_12_20_000001_seed_menu` only when `menu_items` is empty, i.e. on a fresh install. `php artisan arcana:cargar-menu` replaces an existing menu with it (asks first; `--force` skips the question). Each deleted product goes to the Historial with its presentaciones, so it can be undone. The migration `2026_12_20_000000` turns each product of an older install into one "Vaso" presentación with its old price and drops `menu_items.price`.
+- **`recipes`** table, `App\Models\Recipe`: empty to start with; title, optional presentación, ingredients, steps, notes, and an optional file on the private `local` disk under `recetas/` (`storage/app/private/recetas`), downloaded through the admin only. Deleting or replacing the file deletes the old one.
+- **History** (`App\Support\History`, `revisions` table): records `{field: [old, new]}` for every settings save and product or presentación create/update/delete (subjects `sitio`, `producto`, `presentacion`; sort-only updates are skipped). A product delete also stores its presentaciones (`variants`), so undo brings them back. `undo()` applies the old side and records itself as `restored`. Keeps the newest 300 revisions. Revisions from before 1.9.0 may hold a product `price`: it's shown but no longer undone.
 - **Uploads** go to the `public` disk under `cafe/`. A file is deleted only when neither the live site nor any kept revision references it, so undoing a photo change brings the photo back.
 - **Live preview** (`App\Filament\Concerns\HasLivePreview`): fields are `live(debounce: 600)`; on each change the page caches its draft per user (`arcana-preview:{id}`, 2 h) and dispatches `arcana-preview-refresh`, which reloads the iframe (`resources/views/filament/live-preview.blade.php`). Fresh uploads are previewed through Livewire's signed temporary URL.
 - **Photo optimization** (`App\Support\ImageOptimizer`, PHP's GD + EXIF extensions): admin uploads are saved through `saveUploadedFileUsing()`, which applies the EXIF rotation, scales the longest side down (menu 800 px, hero 1600 px, logo 600 px) and re-encodes as WebP (quality 82, keeps transparency). Files GD can't handle, or above 50 MP (memory guard; `memory_limit=512M`), are stored unchanged. The favicon is never converted.
 - **Spanish UI**: `APP_LOCALE=es` (Filament ships Spanish), plus `lang/es/validation.php` for Laravel's validation messages.
 
 ## Changing code
+
+New in 1.9.0 and not bind-mounted: `app/Console/Commands` and the migrations (rebuild).
 
 Bind-mounted, so edits show on refresh: `tests/`, `phpunit.xml`, `phpunit.mysql.xml`, `phpunit.dusk.xml`, `resources/views`, `routes/web.php`, `config/cafe.php`, `config/changelog.php`, `lang/`, `public/img/`, `app/Filament`, `app/Models`, `app/Support`, `app/Providers/Filament`, and the two controllers.
 
@@ -190,7 +221,7 @@ Placeholder social links (`https://instagram.com/`, `https://tiktok.com/@`) are 
 docker compose exec -u www-data -e HOME=/tmp app php artisan test
 ```
 
-36 feature tests in `tests/Feature/` (public page, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, live preview). They run in a few seconds against an in-memory SQLite database, never MySQL:
+90 feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu` and the migration of older menus). They run in a few seconds against an in-memory SQLite database, never MySQL:
 
 - `phpunit.xml` forces every test variable with both `<server force="true">` and `<env force="true">`. The container's real `DB_CONNECTION=mysql` lives in `$_SERVER`, which Laravel reads first; with `<env>` alone the tests would run against the live database and `RefreshDatabase` would wipe it.
 - `tests/TestCase.php` checks the configuration Laravel actually booted with, before any trait touches the database, and stops the run unless it's `testing` + `sqlite :memory:`.
@@ -211,7 +242,7 @@ docker compose --profile test-mysql down                                        
 
 ### Browser tests (Laravel Dusk)
 
-12 tests in `tests/Browser/CartTest.php`: the public cart flow (+ and −, cart bar count and total, the order drawer, line subtotals, the WhatsApp link and message, sold-out products), each at 375 px and 1280 px wide, checking that nothing overflows horizontally. They're not part of `php artisan test`.
+14 tests in `tests/Browser/CartTest.php`: the public cart flow (+ and −, cart bar count and total, the order drawer, line subtotals, one line per presentación, the WhatsApp link and message, sold-out products), each at 375 px and 1280 px wide, checking that nothing overflows horizontally. They're not part of `php artisan test`.
 
 ```bash
 docker compose --profile dusk up -d --wait                                   # app-dusk + selenium, until ready
@@ -241,7 +272,7 @@ Add an entry at the top of `config/changelog.php` (version, date, title, items i
 Two named volumes survive rebuilds and `docker compose down`; `docker compose down -v` deletes them:
 
 - `db-data`: MySQL (menu, settings, history, admin users)
-- `cafe-storage`: uploaded photos, logo and favicon
+- `cafe-storage`: uploaded photos, logo and favicon, and the files attached to Recetas
 
 ### Automatic backups
 
@@ -251,6 +282,7 @@ The `backup` service (`docker/backup/`, runs in the `mysql:8.4` image) makes one
 backups/arcana-2026-10-11_030000.tar.gz
 ├── database.sql   full mysqldump (--single-transaction, no locking)
 ├── uploads/       storage/app/public (photos, logo, favicon)
+├── recetas/       storage/app/private/recetas (files attached to Recetas)
 └── info.txt       date, database size, number of files
 ```
 
@@ -273,7 +305,7 @@ docker compose exec backup sh /scripts/backup.sh antes-de-cambios   # with a lab
 
 ### Restore
 
-Replaces the whole database and all uploads with the archive's contents. It first takes a `-pre-restore` backup of the current state, so a restore can itself be undone.
+Replaces the whole database and all uploads (and the Recetas files, when the archive has them; archives from before 1.9.0 don't, and then the current ones are kept) with the archive's contents. It first takes a `-pre-restore` backup of the current state, so a restore can itself be undone.
 
 ```bash
 docker compose exec backup sh /scripts/restore.sh       # lists available backups

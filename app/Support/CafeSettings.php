@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\MenuItem;
+use App\Models\MenuItemVariant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -85,6 +86,10 @@ class CafeSettings
             'share_image'  => null,
 
             'colors'       => array_map(fn ($c) => $c[1], self::COLORS),
+
+            // Ventas: margin levels (% of the price) that color the margin in Menú
+            'margin_low'   => 30,
+            'margin_mid'   => 50,
         ];
     }
 
@@ -133,16 +138,38 @@ class CafeSettings
         $s['icons'] = $this->icons($s['favicon']);
         $s['share_image'] = $this->asset($s['share_image']) ?? 'img/hero-dog.jpg';
 
-        $s['menu'] = array_map(fn (array $item) => [
-            'id'          => (string) $item['id'],
-            'name'        => (string) $item['name'],
-            'description' => (string) ($item['description'] ?? ''),
-            'price'       => (float) $item['price'],
-            'tone'        => array_key_exists($item['tone'] ?? '', MenuItem::TONES) ? $item['tone'] : 'crema',
-            'image'       => $this->asset($item['image'] ?? null),
-            'available'   => (bool) ($item['available'] ?? true),
-            'category'    => trim((string) ($item['category'] ?? '')),
-        ], $menu);
+        $s['menu'] = [];
+        foreach ($menu as $item) {
+            // Only presentaciones turned on reach the page; a product without any is left out
+            $variants = [];
+            foreach ($item['variants'] ?? [] as $i => $variant) {
+                if (! ($variant['available'] ?? true) || ! is_numeric($variant['price'] ?? null)
+                    || ! array_key_exists($variant['container'] ?? '', MenuItemVariant::CONTAINERS)) {
+                    continue;
+                }
+                $variants[] = [
+                    'id'    => (string) ($variant['id'] ?? $item['id'].'-'.$i),
+                    'label' => MenuItemVariant::label($variant['container'], $variant['temperature'] ?? null),
+                    'price' => (float) $variant['price'],
+                    'image' => $this->asset($variant['image'] ?? null),
+                ];
+            }
+            if (! $variants) {
+                continue;
+            }
+
+            $s['menu'][] = [
+                'id'          => (string) $item['id'],
+                'name'        => (string) $item['name'],
+                'description' => (string) ($item['description'] ?? ''),
+                'price'       => min(array_column($variants, 'price')),
+                'variants'    => $variants,
+                'tone'        => array_key_exists($item['tone'] ?? '', MenuItem::TONES) ? $item['tone'] : 'crema',
+                'image'       => $this->asset($item['image'] ?? null),
+                'available'   => (bool) ($item['available'] ?? true),
+                'category'    => trim((string) ($item['category'] ?? '')),
+            ];
+        }
 
         // Products grouped by category, groups in the order their first product appears
         $s['menu_groups'] = [];
@@ -167,16 +194,22 @@ class CafeSettings
     {
         $settings = DB::table('settings')->when($keys, fn ($q) => $q->whereIn('key', $keys))->max('updated_at');
         $menu = $keys ? null : MenuItem::max('updated_at');
-        $dates = array_filter([$settings, $menu]);
+        $variants = $keys ? null : MenuItemVariant::max('updated_at');
+        $dates = array_filter([$settings, $menu, $variants]);
 
         return $dates ? \Illuminate\Support\Carbon::parse(max($dates)) : null;
     }
 
-    /** Menu rows as stored (image = disk path). */
+    /** Menu rows as stored (image = disk path), each with its presentaciones. */
     public function menu(): array
     {
-        return MenuItem::orderBy('sort')->orderBy('id')->get()
-            ->map(fn (MenuItem $item) => $item->only(['id', 'name', 'description', 'price', 'tone', 'image', 'available', 'category']))
+        return MenuItem::with('variants')->orderBy('sort')->orderBy('id')->get()
+            ->map(fn (MenuItem $item) => [
+                ...$item->only(['id', 'name', 'description', 'tone', 'image', 'available', 'category']),
+                'variants' => $item->variants
+                    ->map(fn (MenuItemVariant $v) => $v->only(['id', 'temperature', 'container', 'price', 'image', 'available']))
+                    ->all(),
+            ])
             ->all();
     }
 

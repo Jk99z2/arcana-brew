@@ -65,6 +65,7 @@ class SeoController extends Controller
             asset($cafe['hero_image']),
             $cafe['logo'] ? asset($cafe['logo']) : null,
             ...array_map(fn ($item) => $item['image'] ? asset($item['image']) : null, $cafe['menu']),
+            ...array_map(fn ($variant) => $variant['image'] ? asset($variant['image']) : null, array_merge([], ...array_column($cafe['menu'], 'variants'))),
         ])));
 
         $pages = [
@@ -106,7 +107,8 @@ class SeoController extends Controller
                 $out[] = '### '.$line((string) $category);
             }
             foreach ($items as $item) {
-                $out[] = '- '.$line($item['name']).': '.$money($item['price'])
+                $prices = array_map(fn ($v) => $line($v['label']).' '.$money($v['price']), $item['variants']);
+                $out[] = '- '.$line($item['name']).': '.implode(', ', $prices)
                     .(filled($item['description']) ? ' — '.$line($item['description']) : '')
                     .($item['available'] ? '' : ' (agotado por ahora)');
             }

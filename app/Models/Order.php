@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\OrderCode;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
+
+/**
+ * Pedido, recorded in the admin. Status: nuevo → listo → entregado, or cancelado (with a reason).
+ * Orders are never deleted. A sale counts on the day it was delivered (delivered_at).
+ * Payments come in a later version.
+ */
+class Order extends Model
+{
+    public const STATUSES = ['nuevo' => 'Nuevo', 'listo' => 'Listo', 'entregado' => 'Entregado', 'cancelado' => 'Cancelado'];
+
+    public const STATUS_COLORS = ['nuevo' => 'info', 'listo' => 'warning', 'entregado' => 'success', 'cancelado' => 'gray'];
+
+    /** Still to prepare or deliver: can be edited */
+    public const OPEN = ['nuevo', 'listo'];
+
+    public const SOURCES = ['panel' => 'En persona', 'whatsapp' => 'WhatsApp'];
+
+    protected $fillable = ['code', 'customer_id', 'customer_name', 'source', 'status', 'total', 'notes', 'created_by'];
+
+    protected $attributes = ['status' => 'nuevo', 'source' => 'panel', 'total' => 0];
+
+    protected function casts(): array
+    {
+        return [
+            'total' => 'decimal:2',
+            'delivered_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+        ];
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class)->orderBy('sort')->orderBy('id');
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function isOpen(): bool
+    {
+        return in_array($this->status, self::OPEN, true);
+    }
+
+    /** Orders that count as sales (delivered, not cancelled) */
+    public function scopeSold(Builder $query): void
+    {
+        $query->where('status', 'entregado');
+    }
+
+    public function scopeOpen(Builder $query): void
+    {
+        $query->whereIn('status', self::OPEN);
+    }
+
+    /** Taken today (app time zone) */
+    public function scopeToday(Builder $query): void
+    {
+        $query->whereBetween('created_at', [now()->startOfDay(), now()->endOfDay()]);
+    }
+
+    /** "Ana López", or "Sin nombre" for a counter sale */
+    public function customerLabel(): string
+    {
+        return filled($this->customer_name) ? $this->customer_name : 'Sin nombre';
+    }
+
+    /** "2 × Latte vainilla · Vaso frío, 1 × Americano · Vaso frío" */
+    public function summary(): string
+    {
+        return $this->items->map->summary()->implode(', ');
+    }
+
+    public function markReady(): void
+    {
+        $this->assertOpen();
+        $this->update(['status' => 'listo']);
+    }
+
+    public function markDelivered(): void
+    {
+        $this->assertOpen();
+        $this->status = 'entregado';
+        $this->delivered_at = now();
+        $this->save();
+    }
+
+    public function cancel(string $reason, ?int $userId): void
+    {
+        if ($this->status === 'cancelado') {
+            throw new LogicException('El pedido ya está cancelado.');
+        }
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new LogicException('Escribe el motivo de la cancelación.');
+        }
+
+        $this->status = 'cancelado';
+        $this->cancelled_at = now();
+        $this->cancelled_by = $userId;
+        $this->cancel_reason = mb_substr($reason, 0, 255);
+        $this->save();
+    }
+
+    private function assertOpen(): void
+    {
+        if (! $this->isOpen()) {
+            throw new LogicException('El pedido ya está '.mb_strtolower(self::STATUSES[$this->status] ?? $this->status).'.');
+        }
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Order $order) {
+            $order->code ??= OrderCode::generate();
+            $order->created_by ??= auth()->id();
+        });
+    }
+}

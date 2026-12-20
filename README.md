@@ -15,11 +15,13 @@ Versión actual: ver `config/changelog.php` o **Novedades** en el panel.
 El panel está en **/admin** (en este equipo: http://localhost:8080/admin). Entra con tu correo y contraseña.
 Si no tienes usuario, pídeselo a quien instaló el sitio.
 
-En el menú lateral hay cinco secciones:
+En el menú lateral hay siete secciones:
 
 | Sección | Para qué sirve |
 | --- | --- |
-| **Sitio** | Datos del negocio, portada, colores y niveles de margen |
+| **Pedidos** | Registrar pedidos y ventas (la caja), marcarlos listos, entregados o cancelados |
+| **Clientes** | Compañeros y clientes que piden, con sus pedidos |
+| **Sitio** | Datos del negocio, portada, colores, niveles de margen y código de pedido |
 | **Menú** | Productos, presentaciones (botella, vaso…), precios, costos y fotos |
 | **Recetas** | Recetas de cada presentación, en texto o en un archivo |
 | **Historial** | Ver y deshacer cambios |
@@ -68,7 +70,46 @@ Tiene seis pestañas. Al terminar, presiona **Guardar cambios** (o Ctrl+S). **Ve
 
 **Ventas**
 - **Niveles de margen**: con qué colores se ve el margen de cada presentación en la tabla del Menú. Menos del margen bajo, rojo; desde el margen bueno, verde; entre los dos, ámbar. Vienen como en la hoja de costos: 30 % y 50 %.
+- **Prefijo del código de pedido**: cada pedido recibe un código corto como `A-1220-7K` (prefijo, mes y día, y dos letras o números). De 1 a 3 letras o números; viene con `A`.
 - Nada de esta pestaña aparece en la página pública.
+
+## Pedidos
+
+Los pedidos se registran aquí, en el panel. La página pública no cambia: sigue mandando los pedidos por WhatsApp y ustedes los capturan.
+
+**Nuevo pedido (la caja)**
+- A la izquierda está el menú: cada botón es una presentación con su precio (ej. «Botella fría $50»). Toca uno para agregarlo; tócalo otra vez para sumar uno más.
+- A la derecha está el pedido: **−** y **+** cambian la cantidad, **×** quita el renglón.
+- **Precio**: cada renglón trae el precio del menú y se puede cambiar a mano. Si queda distinto, dice «Precio cambiado a mano» y el botón **Usar precio del menú** lo regresa.
+- **Ventas en termo**: agrega la bebida en botella (o en vaso si no tiene botella, como lattes, americanos y café con leche) y cambia el precio al del termo.
+- **Mostrar apagados**: enseña también los productos y presentaciones apagados (por ejemplo, para vender algo que no está en la página).
+- **Cliente**: búscalo en la lista o crea uno ahí mismo con **+**. Sin cliente es una venta de mostrador; puedes escribir solo un nombre. **Cómo llegó**: En persona o WhatsApp. **Notas**: lo que haga falta (sin azúcar, hora de entrega…).
+- **Guardar · ya se entregó**: para la venta de mostrador; queda entregado en ese momento. **Guardar · por entregar**: queda como Nuevo para prepararlo y entregarlo después. En los dos casos la caja queda vacía para el siguiente pedido.
+
+**Estados**
+
+| Estado | Significa |
+| --- | --- |
+| **Nuevo** | Registrado, falta prepararlo o entregarlo |
+| **Listo** | Preparado, esperando entrega |
+| **Entregado** | Ya lo recibió el cliente. Cuenta como venta |
+| **Cancelado** | No se entregó o se registró por error. Lleva motivo y no cuenta como venta |
+
+- En la tabla, cada pedido tiene sus botones: **Listo**, **Entregado** y **Cancelar** (pide el motivo). Para entregar varios a la vez, márcalos y usa **Marcar entregados**.
+- **Pestañas**: **Hoy** (registrados hoy), **Por entregar** (Nuevo y Listo; el número junto a Pedidos en el menú lateral también los cuenta), **Todos** y **Cancelados**. Arriba puedes buscar por código o cliente y filtrar por cliente o por cómo llegó.
+- Haz clic en un pedido para verlo completo: productos, precios, quién lo registró, cuándo se entregó o por qué se canceló.
+- **Editar**: solo mientras está Nuevo o Listo. Un pedido entregado o cancelado ya no cambia; si tiene un error, cancélalo con el motivo y registra uno nuevo.
+- **Los pedidos no se borran**: se cancelan, así las ventas no cambian sin dejar rastro.
+- Cada renglón guarda el precio y el costo del momento: si mañana cambias un precio o un costo en el Menú, los pedidos de hoy no cambian. Borrar un producto del Menú tampoco borra sus ventas.
+- Los cobros (pagado, pendiente, fiado) llegan en una versión siguiente.
+
+## Clientes
+
+- **Nombre**, **Área u oficina**, **Teléfono o WhatsApp** y **Notas**. Se crean aquí o desde la caja.
+- La tabla muestra cuántos pedidos entregados tiene cada uno, cuánto ha comprado y cuándo pidió por última vez.
+- Al editar un cliente, abajo están sus pedidos.
+- **Activo**: apágalo cuando alguien ya no pida (por ejemplo, cambió de oficina). Ya no sale en la caja y sus pedidos se quedan.
+- Un cliente con pedidos no se puede borrar, solo apagar. Si le cambias el nombre, sus pedidos anteriores conservan el nombre con el que se registraron.
 
 ## Menú
 
@@ -91,7 +132,7 @@ Cada **producto** es una bebida del menú (ej. Latte vainilla). Cada producto ti
 - Fotos: JPG, PNG o WebP, máximo 8 MB. Sin foto se muestra un ícono de taza.
 - Puedes subir las fotos tal cual salen del teléfono: al guardar se reducen automáticamente (productos y presentaciones a 800 px, portada a 1600 px, logo a 600 px), se giran si el teléfono las guardó de lado y se convierten a WebP, que pesa mucho menos. Una foto de 4 MB queda en unos 30–100 KB.
 - **En la página**, cada tarjeta muestra sus presentaciones con su precio y sus botones + y −. El pedido de WhatsApp dice cuál se eligió, por ejemplo «2 x Latte vainilla · Vaso frío ($80)».
-- **Ventas en termo**: no son una presentación. Regístralas como la bebida en botella, o en vaso si no tiene botella, y cambia el precio a mano cuando lleguen los pedidos al panel.
+- **Ventas en termo**: no son una presentación. En **Pedidos**, regístralas como la bebida en botella, o en vaso si no tiene botella, y cambia el precio a mano.
 
 ## Recetas
 
@@ -111,10 +152,11 @@ Cada vez que alguien guarda algo en Sitio o en el Menú (productos y presentacio
   - Los cambios de una presentación (precio, costo, encendida…) aparecen con el nombre del producto y la presentación, ej. «Latte vainilla · Vaso frío», y se deshacen igual.
 - El historial guarda los **300 cambios más recientes**.
 - Cambiar el orden del menú no aparece en el historial.
+- Los pedidos y los clientes no entran al historial (lo llenarían): cada pedido guarda quién lo registró y, si se canceló, quién y por qué.
 
 ## Respaldos
 
-Cada noche (3:00 a.m.) se guarda automáticamente una copia de todo: menú, configuración del sitio, historial, usuarios, fotos y archivos de recetas. Se conservan las de los últimos 14 días. Si algo sale mal y hay que regresar a un día anterior, pídeselo a quien administra el servidor (ver «Restore» en la Part 2).
+Cada noche (3:00 a.m.) se guarda automáticamente una copia de todo: menú, pedidos, clientes, configuración del sitio, historial, usuarios, fotos y archivos de recetas. Se conservan las de los últimos 14 días. Si algo sale mal y hay que regresar a un día anterior, pídeselo a quien administra el servidor (ver «Restore» en la Part 2).
 
 ## Novedades
 
@@ -161,6 +203,8 @@ docker compose exec app php artisan view:clear
 ```
 Public page  GET /  → MenuController → CafeSettings::all() → home.blade.php
 Admin        /admin → Filament panel (AdminPanelProvider)
+               Pedidos    Resources/Orders      → OrderBook::save() (caja) → orders + order_items
+               Clientes   Resources/Customers   → Customer
                Sitio      Pages/ManageSite      → CafeSettings::save()  ─┐
                Menú       Resources/MenuItems   → MenuItem + MenuItemVariant events ─┼→ History (revisions table)
                Recetas    Resources/Recipes     → Recipe (files on the private "local" disk)
@@ -174,6 +218,15 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
 - **`menu_item_variants`** table, `App\Models\MenuItemVariant`: a presentación = container (`pet` Botella, `vaso` Vaso, `vaso_papel` Vaso de papel) × temperature (`frio`, `caliente` or none), unique per product, with `price`, `cost` (admin only, never sent to the public page), optional `image` and `available` (off = not on the page). `CafeSettings::resolve()` keeps only the ones turned on and drops products left without any; the cart is keyed by presentación id. Edited in Menú with a relationship Repeater; the table shows each one's margin, colored by `margin_low` / `margin_mid` (Sitio › Ventas).
 - **Starting menu**: `config/cafe.php` `menu` (drinks with their presentaciones, prices and costs from the cost spreadsheet's MEDIA level) is inserted by the migration `2026_12_20_000001_seed_menu` only when `menu_items` is empty, i.e. on a fresh install. `php artisan arcana:cargar-menu` replaces an existing menu with it (asks first; `--force` skips the question). Each deleted product goes to the Historial with its presentaciones, so it can be undone. The migration `2026_12_20_000000` turns each product of an older install into one "Vaso" presentación with its old price and drops `menu_items.price`.
 - **`recipes`** table, `App\Models\Recipe`: empty to start with; title, optional presentación, ingredients, steps, notes, and an optional file on the private `local` disk under `recetas/` (`storage/app/private/recetas`), downloaded through the admin only. Deleting or replacing the file deletes the old one.
+- **Orders** (1.10.0). Taken in the admin only; the public page still has no forms and sets no cookies.
+  - `customers` (`App\Models\Customer`): name, area, phone, notes, `active` (off = not offered in the caja). A customer with orders can't be deleted.
+  - `orders` (`App\Models\Order`): unique `code`, optional `customer_id` plus `customer_name` copied at save time, `source` (`panel`, `whatsapp`), `status` (`nuevo` → `listo` → `entregado`, or `cancelado` with `cancel_reason`, `cancelled_at`, `cancelled_by`), `total`, `notes`, `created_by`, `delivered_at`. Never deleted (`OrderResource::canDelete()` is false); only `nuevo`/`listo` orders can be edited. A sale counts on `delivered_at` (`Order::sold()` = `entregado`).
+  - `order_items` (`App\Models\OrderItem`): copies of the product name, container and temperature, `list_price` (menu price when added), `unit_price` (editable: thermo sales are recorded as the bottle or cup item at the thermo price), `unit_cost`, `qty`, `line_total`. `menu_item_variant_id` is set to null if the presentación is deleted; the copies keep past sales intact.
+  - `App\Support\OrderBook::save()` is the only writer: from the caja it takes only `qty` and `unit_price` per line and copies everything else from the menu server-side (new lines) or keeps the stored copies (existing lines). Validation errors use `lines`, `lines.{n}.qty`, `lines.{n}.unit_price`.
+  - `App\Support\OrderTotals` does all the money math in whole centavos (`line()`, `total()`, `cost()`, `format()`); use it for reports too.
+  - `App\Support\OrderCode` makes codes like `A-1220-7K`: prefix (`order_code_prefix`, Sitio › Ventas), month and day, 2 characters from an alphabet without 0/O/1/I/L (3 after repeated clashes).
+  - The caja (`Resources/Orders/Pages/RegisterOrder`, view `resources/views/filament/orders/register.blade.php`) is a custom Filament page: product buttons and cart are plain Livewire with inline CSS; customer, source and notes are a Filament form. Orders and customers are not recorded in the Historial.
+- **Time zone**: the skeleton's `config/app.php` fixes `UTC`. `App\Providers\ArcanaServiceProvider` sets `app.timezone` and PHP's default zone from `config('cafe.timezone')` (`APP_TIMEZONE`, default `America/Mexico_City`), so "Hoy", order codes and `delivered_at` use local time. Timestamps written before 1.10.0 (Historial, settings) were stored in UTC and now display 6 hours later than they happened.
 - **History** (`App\Support\History`, `revisions` table): records `{field: [old, new]}` for every settings save and product or presentación create/update/delete (subjects `sitio`, `producto`, `presentacion`; sort-only updates are skipped). A product delete also stores its presentaciones (`variants`), so undo brings them back. `undo()` applies the old side and records itself as `restored`. Keeps the newest 300 revisions. Revisions from before 1.9.0 may hold a product `price`: it's shown but no longer undone.
 - **Uploads** go to the `public` disk under `cafe/`. A file is deleted only when neither the live site nor any kept revision references it, so undoing a photo change brings the photo back.
 - **Live preview** (`App\Filament\Concerns\HasLivePreview`): fields are `live(debounce: 600)`; on each change the page caches its draft per user (`arcana-preview:{id}`, 2 h) and dispatches `arcana-preview-refresh`, which reloads the iframe (`resources/views/filament/live-preview.blade.php`). Fresh uploads are previewed through Livewire's signed temporary URL.
@@ -182,7 +235,7 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
 
 ## Changing code
 
-New in 1.9.0 and not bind-mounted: `app/Console/Commands` and the migrations (rebuild).
+Not bind-mounted, so they need a rebuild: `app/Console/Commands` (1.9.0), `app/Providers/ArcanaServiceProvider.php` (1.10.0) and the migrations.
 
 Bind-mounted, so edits show on refresh: `tests/`, `phpunit.xml`, `phpunit.mysql.xml`, `phpunit.dusk.xml`, `resources/views`, `routes/web.php`, `config/cafe.php`, `config/changelog.php`, `lang/`, `public/img/`, `app/Filament`, `app/Models`, `app/Support`, `app/Providers/Filament`, and the two controllers.
 
@@ -221,7 +274,7 @@ Placeholder social links (`https://instagram.com/`, `https://tiktok.com/@`) are 
 docker compose exec -u www-data -e HOME=/tmp app php artisan test
 ```
 
-90 feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu` and the migration of older menus). They run in a few seconds against an in-memory SQLite database, never MySQL:
+Feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu`, the migration of older menus, and `OrdersTest`: the caja, price and cost copies, editing, statuses and cancelling, codes, the "Hoy" tab in local time, money math and customers). They run in a few seconds against an in-memory SQLite database, never MySQL:
 
 - `phpunit.xml` forces every test variable with both `<server force="true">` and `<env force="true">`. The container's real `DB_CONNECTION=mysql` lives in `$_SERVER`, which Laravel reads first; with `<env>` alone the tests would run against the live database and `RefreshDatabase` would wipe it.
 - `tests/TestCase.php` checks the configuration Laravel actually booted with, before any trait touches the database, and stops the run unless it's `testing` + `sqlite :memory:`.
@@ -271,7 +324,7 @@ Add an entry at the top of `config/changelog.php` (version, date, title, items i
 
 Two named volumes survive rebuilds and `docker compose down`; `docker compose down -v` deletes them:
 
-- `db-data`: MySQL (menu, settings, history, admin users)
+- `db-data`: MySQL (menu, orders, customers, settings, history, admin users)
 - `cafe-storage`: uploaded photos, logo and favicon, and the files attached to Recetas
 
 ### Automatic backups

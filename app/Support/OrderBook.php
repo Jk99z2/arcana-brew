@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Customer;
+use App\Models\MenuItemVariant;
+use App\Models\Order;
+use App\Models\OrderItem;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Saves an order from the admin's caja. Only quantity and price come from the screen:
+ * product, presentación, menu price and cost are copied from the menu when a line is first
+ * added, and an edited order keeps the copies it already had.
+ */
+class OrderBook
+{
+    public const MAX_QTY = 99;
+
+    public const MAX_PRICE = 9999;
+
+    /**
+     * @param  array  $data  customer_id, customer_name, source, notes
+     * @param  array  $lines  each: item_id (existing line) or variant_id (new line), qty, unit_price
+     */
+    public static function save(array $data, array $lines, ?Order $order = null, bool $delivered = false): Order
+    {
+        if ($order && ! $order->isOpen()) {
+            throw ValidationException::withMessages(['lines' => 'Este pedido ya no se puede cambiar: está '.mb_strtolower(Order::STATUSES[$order->status]).'.']);
+        }
+
+        $lines = array_values(array_filter($lines, fn ($l) => (int) ($l['qty'] ?? 0) > 0));
+        if ($lines === []) {
+            throw ValidationException::withMessages(['lines' => 'Agrega al menos un producto.']);
+        }
+        foreach ($lines as $i => $line) {
+            $qty = $line['qty'];
+            $price = $line['unit_price'] ?? null;
+            if (filter_var($qty, FILTER_VALIDATE_INT) === false || $qty < 1 || $qty > self::MAX_QTY) {
+                throw ValidationException::withMessages(["lines.$i.qty" => 'La cantidad va de 1 a '.self::MAX_QTY.'.']);
+            }
+            if (! is_numeric($price) || $price < 0 || $price > self::MAX_PRICE || abs($price * 100 - round($price * 100)) > 1e-6) {
+                throw ValidationException::withMessages(["lines.$i.unit_price" => 'Escribe un precio de $0 a $'.self::MAX_PRICE.', con hasta dos decimales.']);
+            }
+        }
+
+        $customer = filled($data['customer_id'] ?? null) ? Customer::find($data['customer_id']) : null;
+        if (filled($data['customer_id'] ?? null) && ! $customer) {
+            throw ValidationException::withMessages(['customer_id' => 'Ese cliente ya no existe.']);
+        }
+        $source = array_key_exists($data['source'] ?? '', Order::SOURCES) ? $data['source'] : 'panel';
+
+        return DB::transaction(function () use ($data, $lines, $order, $delivered, $customer, $source) {
+            $order ??= new Order;
+            $existing = $order->exists ? $order->items()->get()->keyBy('id') : collect();
+
+            $order->fill([
+                'customer_id' => $customer?->id,
+                // The customer's name as it is today; typed name for a counter sale
+                'customer_name' => $customer?->name ?? (filled($data['customer_name'] ?? null) ? mb_substr(trim($data['customer_name']), 0, 120) : null),
+                'source' => $source,
+                'notes' => filled($data['notes'] ?? null) ? mb_substr(trim($data['notes']), 0, 2000) : null,
+            ]);
+            $order->save();
+
+            $keep = [];
+            foreach ($lines as $sort => $line) {
+                $item = isset($line['item_id']) ? $existing->get((int) $line['item_id']) : null;
+
+                if (! $item) {
+                    $variant = MenuItemVariant::with('menuItem')->find($line['variant_id'] ?? null);
+                    if (! $variant) {
+                        throw ValidationException::withMessages(["lines.$sort" => 'Una de las presentaciones ya no existe en el menú. Quítala y vuelve a agregarla.']);
+                    }
+                    $item = new OrderItem([
+                        'menu_item_variant_id' => $variant->id,
+                        'name' => $variant->menuItem?->name ?? 'Producto',
+                        'temperature' => $variant->temperature,
+                        'container' => $variant->container,
+                        'list_price' => $variant->price,
+                        'unit_cost' => $variant->cost,
+                    ]);
+                    $item->order()->associate($order);
+                }
+
+                $item->qty = (int) $line['qty'];
+                $item->unit_price = OrderTotals::money(OrderTotals::cents($line['unit_price']));
+                $item->line_total = OrderTotals::line($item->qty, $item->unit_price);
+                $item->sort = $sort + 1;
+                $item->save();
+                $keep[] = $item->id;
+            }
+
+            // Lines taken out of an open order
+            $order->items()->whereNotIn('id', $keep)->delete();
+            OrderTotals::refresh($order);
+
+            if ($delivered && $order->isOpen()) {
+                $order->markDelivered();
+            }
+
+            return $order->fresh('items');
+        });
+    }
+}

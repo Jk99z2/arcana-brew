@@ -7,6 +7,10 @@ return [
     'about'     => 'En Arcana Brew creemos en el poder de una buena taza. Café de especialidad, preparado con pasión, para acompañarte en cada momento del día.',
     'currency'  => '$',
 
+    // Time zone for the admin: orders "today", delivery times, reports by day.
+    // The Laravel skeleton fixes UTC; App\Providers\ArcanaServiceProvider applies this one.
+    'timezone'  => env('APP_TIMEZONE', 'America/Mexico_City'),
+
     // Country code + number, no "+" and no spaces. Example: 52 + 314 123 4567
     'whatsapp'  => env('CAFE_WHATSAPP', '523141234567'),
 

@@ -5,6 +5,19 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.10.0',
+        'date'    => '2026-12-20',
+        'title'   => 'Pedidos y clientes',
+        'items'   => [
+            'Nueva sección Pedidos con una caja: toca la presentación para agregarla, + y − para la cantidad y el precio se puede cambiar a mano (para las ventas en termo).',
+            'Cada pedido pasa por Nuevo, Listo y Entregado, o se cancela con un motivo. Los pedidos no se borran, y una venta de mostrador se guarda ya entregada en un solo paso.',
+            'Cada pedido guarda el precio y el costo del momento: si después cambias el menú, las ventas registradas no cambian.',
+            'Pestañas Hoy, Por entregar, Todos y Cancelados, y un código corto por pedido (ej. A-1220-7K) con el prefijo de Sitio › Ventas.',
+            'Nueva sección Clientes: nombre, área, teléfono y sus pedidos. Se pueden crear desde la caja.',
+            'El panel usa la hora de Manzanillo (Ciudad de México) para «hoy» y para las horas de entrega.',
+        ],
+    ],
+    [
         'version' => '1.9.0',
         'date'    => '2026-12-20',
         'title'   => 'Presentaciones, costos y recetas',

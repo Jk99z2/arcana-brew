@@ -218,7 +218,7 @@ class ManageSite extends Page
         ];
     }
 
-    /** Only used in the admin (margin colors in Menú); nothing here reaches the public page. */
+    /** Only used in the admin (margin colors in Menú, order codes); nothing here reaches the public page. */
     private function salesFields(): array
     {
         return [
@@ -236,6 +236,18 @@ class ManageSite extends Page
                             ->required()->integer()->minValue(0)->maxValue(100)->suffix('%')
                             ->gte('margin_low'),
                     ]),
+                ]),
+            Section::make('Pedidos')
+                ->schema([
+                    TextInput::make('order_code_prefix')
+                        ->label('Prefijo del código de pedido')
+                        ->helperText('Cada pedido recibe un código corto como A-1220-7K: este prefijo, el mes y el día, y dos letras o números. De 1 a 3 letras o números.')
+                        ->required()
+                        ->maxLength(3)
+                        ->regex('/^[A-Za-z0-9]{1,3}$/')
+                        ->validationMessages(['regex' => 'Usa de 1 a 3 letras o números, sin espacios ni acentos.'])
+                        ->dehydrateStateUsing(fn ($state) => strtoupper(trim((string) $state)))
+                        ->extraInputAttributes(['style' => 'text-transform:uppercase']),
                 ]),
         ];
     }

@@ -90,6 +90,8 @@ class CafeSettings
             // Ventas: margin levels (% of the price) that color the margin in Menú
             'margin_low'   => 30,
             'margin_mid'   => 50,
+            // Pedidos: first part of the order code (A-1220-7K)
+            'order_code_prefix' => 'A',
         ];
     }
 

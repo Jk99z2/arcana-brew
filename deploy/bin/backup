@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Back up the database, uploaded photos and Recetas files now, into ~/arcana/backups.
+# (The backup container also does it every day at BACKUP_TIME.)
+#
+#   backup                 arcana-<date>-manual.tar.gz
+#   backup antes-de-algo   with your own label
+#   backup --list          list the archives
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+source "$(dirname "$0")/_lib.sh"
+need_env
+
+if [ "${1:-}" = --list ]; then
+    # shellcheck disable=SC2012  # our own file names, newest first
+    ls -1lht "$BACKUPS"/arcana-*.tar.gz 2>/dev/null | awk '{print $5, $6, $7, $8, $9}' || echo "(no backups yet)"
+    exit 0
+fi
+label=$(printf '%s' "${1:-manual}" | tr -c 'A-Za-z0-9_-' '-')
+dc exec -T backup sh /scripts/backup.sh "$label"

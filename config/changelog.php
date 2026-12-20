@@ -5,6 +5,15 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.10.1',
+        'date'    => '2026-12-20',
+        'title'   => 'Listo para publicarse',
+        'items'   => [
+            'En internet, el sitio y el panel usan siempre su dirección con https: enlaces, mapa del sitio y la vista al compartir en redes.',
+            'Si el sitio cambia de dirección (por ejemplo, a un dominio propio de Arcana), la dirección anterior lleva a la nueva.',
+        ],
+    ],
+    [
         'version' => '1.10.0',
         'date'    => '2026-12-20',
         'title'   => 'Pedidos y clientes',

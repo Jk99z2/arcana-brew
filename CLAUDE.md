@@ -28,6 +28,8 @@ Single-page café menu with WhatsApp ordering.
 - `public/img/`: logo (`logo.png`), hero (`hero-dog.jpg`), product photos (`menu/`)
 - `docker/Dockerfile`, `docker-compose.yml`: container setup. Avoid changing these unless needed.
 - `docker/backup/`: `backup` service scripts (daily DB + uploads archive into `./backups/`, retention, `restore.sh --yes`)
+- `deploy/`: production on the VPS (`compose.yml`, `arcana.env.example`, `bin/` install/update/auto-update/rollback/backup/restore/health/artisan). CI job `publish` pushes the image to `ghcr.io/jk99z2/arcana-brew` after every green merge to `main`. README › Deploy on the VPS.
+- Production URLs: `TRUSTED_PROXIES` + `CAFE_FORCE_URL` (`config/cafe.php`, applied in `ArcanaServiceProvider`, `App\Http\Middleware\CanonicalHost`). Never hardcode a host: everything comes from `APP_URL`.
 
 ## Conventions
 - Edit styles in the existing `<style>` block and reuse the CSS variables.
@@ -39,5 +41,5 @@ Single-page café menu with WhatsApp ordering.
 - Tests: `docker compose exec -u www-data -e HOME=/tmp app php artisan test`. They must only ever hit sqlite `:memory:`: keep the `<server force="true">` + `<env force="true">` pairs in `phpunit.xml` and the guard in `tests/TestCase.php::setUpTraits()`. With `<env>` alone, `RefreshDatabase` wiped the live MySQL once (2026-10-10).
 - Browser tests: Dusk in `tests/Browser`, run only in the `app-dusk` container (`docker compose --profile dusk up -d`, then `... exec -u www-data -e HOME=/tmp app-dusk php artisan dusk`). `app-dusk` uses `storage/dusk.sqlite` and `tests/DuskTestCase.php` refuses anything else; never point Dusk at the `app` container (the browser would write to the real MySQL).
 - MySQL run: `phpunit.mysql.xml` against the `mysql-test` service (`--profile test-mysql`); the guard only accepts host `mysql-test` + database `arcana_test` + `ARCANA_TEST_DB=mysql`. Never relax it toward the `db` service.
-- CI: `.github/workflows/ci.yml`, jobs `test` (build image, feature tests, smoke test, backup/restore), `mysql` (feature tests on MySQL 8.4) and `browser` (Dusk).
+- CI: `.github/workflows/ci.yml`, jobs `test` (build image, feature tests, smoke test, backup/restore), `mysql` (feature tests on MySQL 8.4), `browser` (Dusk), `deploy-scripts` (shellcheck, compose config) and `publish` (main only, after all of them).
 - README.md has a Spanish admin guide (Parte 1) and an English developer guide (Part 2); update both when admin features change.

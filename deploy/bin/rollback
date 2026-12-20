@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Go back to the image that ran before the last update, and pause auto-update.
+# Run `update` when a fixed version is published to go forward again.
+#
+# Only the code goes back: if the update ran new migrations, the database keeps them. To undo
+# those too, restore the pre-update backup ($BIN/restore, archive ending in -pre-update).
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+source "$(dirname "$0")/_lib.sh"
+need_env
+
+previous=$(previous_image)
+current=$(live_image)
+[ -n "$previous" ] || die "no previous image recorded (nothing was updated yet)"
+[ "$previous" != "$current" ] || die "the previous image is the one running"
+
+take_lock
+docker image inspect "$previous" >/dev/null 2>&1 || docker pull -q "$previous" >/dev/null \
+    || die "can't get $previous"
+
+log "rolling back from ${current##*@} to ${previous##*@}"
+echo "$previous" > "$STATE/current"
+echo "$current" > "$STATE/previous"
+touch "$STATE/hold"
+dc up -d app
+wait_healthy || die "the previous image is not healthy either (docker logs $APP)"
+log "rolled back. Auto-update is paused until you run: $BIN/update"

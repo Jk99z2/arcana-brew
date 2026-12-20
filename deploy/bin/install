@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# First install of Arcana Brew on the VPS, and its checks and cron.
+#
+#   install --check                       only check (Docker, proxy network, image access, .env)
+#   install --host arcana.ejp-dev.com     create ~/arcana/.env (secrets generated), pull, start
+#   install --install-cron                auto-update every 5 min + Laravel scheduler every minute
+#
+# Run from the sparse clone: ~/arcana/src/deploy/bin/install ...
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+source "$(dirname "$0")/_lib.sh"
+
+mode=install host=""
+while [ $# -gt 0 ]; do
+    case $1 in
+        --check) mode=check ;;
+        --install-cron) mode=cron ;;
+        --host) host=${2:-}; shift ;;
+        --host=*) host=${1#--host=} ;;
+        -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+        *) die "unknown option $1 (see --help)" ;;
+    esac
+    shift
+done
+
+ok=0
+pass() { printf '  ok    %s\n' "$*"; }
+fail() { printf '  FAIL  %s\n' "$*"; ok=1; }
+
+checks() {
+    echo "Checks:"
+    if docker version >/dev/null 2>&1; then pass "docker $(docker version --format '{{.Server.Version}}')"; else fail "docker not installed or not running"; fi
+    if docker compose version >/dev/null 2>&1; then pass "docker compose v2"; else fail "docker compose v2 missing"; fi
+    if docker network inspect proxy >/dev/null 2>&1; then pass "network 'proxy' exists"; else fail "network 'proxy' missing (the tunnel's network)"; fi
+    local running; running=$(docker ps --format '{{.Names}} {{.Networks}}' 2>/dev/null || true)
+    if grep -qE '(tunnel|cloudflared).*proxy|proxy.*(tunnel|cloudflared)' <<<"$running"; then
+        pass "a tunnel container is on 'proxy': $(grep -m 1 -oE '^[^ ]*(tunnel|cloudflared)[^ ]*' <<<"$running")"
+    else
+        fail "no cloudflared/tunnel container running on 'proxy'"
+    fi
+    if git -C "$SRC" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        pass "scripts from $(git -C "$SRC" remote get-url origin 2>/dev/null) ($(git -C "$SRC" log -1 --format=%h 2>/dev/null))"
+    else
+        fail "$SRC is not a git clone (see README › Deploy on the VPS)"
+    fi
+    if docker pull -q "$(image_tag)" >/dev/null 2>&1; then
+        pass "can pull $(image_tag)"
+    else
+        fail "can't pull $(image_tag): run 'docker login ghcr.io -u Jk99z2' with a token that has read:packages"
+    fi
+    if [ -f "$ENV_FILE" ]; then
+        local k missing=""
+        for k in APP_URL APP_KEY DB_PASSWORD DB_ROOT_PASSWORD; do [ -n "$(env_get "$k")" ] || missing="$missing $k"; done
+        if [ -z "$missing" ]; then pass "$ENV_FILE (APP_URL $(env_get APP_URL))"; else fail "$ENV_FILE is missing:$missing"; fi
+        [ "$(stat -c %a "$ENV_FILE")" = 600 ] || fail "$ENV_FILE should be chmod 600"
+        if dc config -q; then pass "compose file and .env are valid"; else fail "docker compose config failed (message above)"; fi
+    else
+        echo "  --    $ENV_FILE not created yet (install --host <hostname> creates it)"
+    fi
+    return $ok
+}
+
+install_cron() {
+    local begin='# arcana-brew begin (managed by deploy/bin/install --install-cron)' end='# arcana-brew end'
+    local current; current=$( (crontab -l 2>/dev/null || true) | sed "/^# arcana-brew begin/,/^# arcana-brew end/d")
+    {
+        [ -n "$current" ] && printf '%s\n' "$current"
+        echo "$begin"
+        echo "*/5 * * * * $BIN/auto-update >/dev/null 2>&1"
+        echo "* * * * * docker exec -u www-data $APP php artisan schedule:run >/dev/null 2>&1"
+        echo "$end"
+    } | crontab -
+    log "cron installed:"
+    crontab -l | sed -n '/^# arcana-brew begin/,/^# arcana-brew end/p' | sed 's/^/    /'
+}
+
+new_env() {
+    [ -n "$host" ] || die "first install needs the public hostname: install --host arcana.ejp-dev.com"
+    host=${host#*://}; host=${host%%/*}
+    mkdir -p "$ARCANA_HOME"
+    umask 077
+    sed -e "s|^APP_URL=.*|APP_URL=https://$host|" \
+        -e "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" \
+        -e "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" \
+        -e "s|^DB_ROOT_PASSWORD=.*|DB_ROOT_PASSWORD=$(openssl rand -hex 24)|" \
+        -e "s|^BACKUP_UID=.*|BACKUP_UID=$(id -u)|" \
+        -e "s|^BACKUP_GID=.*|BACKUP_GID=$(id -g)|" \
+        "$SRC/deploy/arcana.env.example" > "$ENV_FILE"
+    umask 022
+    chmod 600 "$ENV_FILE"
+    log "created $ENV_FILE for https://$host (keep a copy of APP_KEY and the passwords somewhere safe)"
+}
+
+case $mode in
+    check) checks; exit $? ;;
+    cron)  install_cron; exit 0 ;;
+esac
+
+# --- install ---
+if [ -f "$ENV_FILE" ]; then
+    [ -z "$host" ] || [ "$(app_host)" = "${host#*://}" ] \
+        || die "$ENV_FILE already exists with APP_URL $(env_get APP_URL). Edit it by hand to change the address."
+    log "using existing $ENV_FILE"
+else
+    new_env
+fi
+mkdir -p "$BACKUPS" "$STATE" "$LOGS"
+
+checks || die "fix the FAIL lines above and run install again"
+take_lock
+
+tag=$(image_tag)
+digest=$(image_digest "$tag")
+[ -n "$digest" ] || die "no digest for $tag after pulling it"
+current=$(live_image)
+if [ -n "$current" ] && [ "$current" != "$digest" ]; then echo "$current" > "$STATE/previous"; fi
+echo "$digest" > "$STATE/current"
+
+log "starting ${digest##*@} (db, app, backup)"
+dc up -d --remove-orphans
+wait_healthy || die "the app didn't become healthy. Logs: docker logs $APP"
+
+log "Arcana Brew is running as $APP on the 'proxy' network."
+cat <<NEXT
+
+Next:
+  1. Cloudflare tunnel route: $(app_host) -> http://$APP:80 (above the *.ejp-dev.com catch-all)
+  2. Admin user:  $BIN/artisan make:filament-user
+  3. Cron:        $BIN/install --install-cron
+  4. Check:       $BIN/health
+NEXT

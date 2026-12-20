@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Restore a backup: replaces the whole database, the uploaded photos and the Recetas files.
+# A safety backup (-pre-restore) of the current state is taken first.
+#
+#   restore                                       list the archives
+#   restore arcana-2026-12-21_030000.tar.gz       show what it contains
+#   restore arcana-2026-12-21_030000.tar.gz --yes stop the app, restore, start it again
+#
+# An archive from another machine (your PC): copy it into ~/arcana/backups first.
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+source "$(dirname "$0")/_lib.sh"
+need_env
+
+archive=${1:-}
+if [ -z "$archive" ]; then
+    "$BIN/backup" --list
+    exit 0
+fi
+name=$(basename "$archive")
+[ -f "$BACKUPS/$name" ] || die "$BACKUPS/$name not found ($BIN/backup --list)"
+
+if [ "${2:-}" != --yes ]; then
+    dc exec -T backup sh /scripts/restore.sh "/backups/$name" | sed '/^Stop the app first/d' || true
+    echo "To restore it (stops and starts the app for you): $BIN/restore $name --yes"
+    exit 0
+fi
+
+take_lock
+log "stopping the app"
+dc stop app
+status=0
+dc exec -T backup sh /scripts/restore.sh "/backups/$name" --yes || status=$?
+log "starting the app (applies newer migrations)"
+dc start app
+wait_healthy || die "the app is not healthy after the restore (docker logs $APP)"
+[ "$status" = 0 ] || die "restore failed (see above); the app runs with what was there before"
+log "restored $name"

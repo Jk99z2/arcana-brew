@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# php artisan inside the running app, as www-data. Examples:
+#   artisan make:filament-user      first admin user (asks name, email, password)
+#   artisan about
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+source "$(dirname "$0")/_lib.sh"
+
+tty=-i
+[ -t 0 ] && [ -t 1 ] && tty=-it
+exec docker exec "$tty" -u www-data -e HOME=/tmp "$APP" php artisan "$@"

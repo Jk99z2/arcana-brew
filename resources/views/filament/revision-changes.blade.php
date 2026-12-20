@@ -2,7 +2,7 @@
 @php
     use App\Support\History;
 
-    $render = function ($field, $value) {
+    $render = function ($field, $value) use ($revision) {
         if ($field !== 'available' && ($value === null || $value === '')) {
             return '<span class="arcana-diff__empty">(vacío)</span>';
         }
@@ -14,7 +14,16 @@
             return '<span class="arcana-diff__swatch" style="background:'.e($value).'"></span> '.e($value);
         }
         if ($field === 'available') {
-            return $value ? 'Sí' : 'No (agotado)';
+            return $value ? 'Sí' : ($revision->subject === 'presentacion' ? 'No (apagada)' : 'No (agotado)');
+        }
+        if ($field === 'container') {
+            return e(\App\Models\MenuItemVariant::CONTAINERS[$value] ?? $value);
+        }
+        if ($field === 'temperature') {
+            return e(\App\Models\MenuItemVariant::TEMPERATURES[$value] ?? $value);
+        }
+        if ($field === 'variants' && is_array($value)) {
+            return collect($value)->map(fn ($v) => e(\App\Models\MenuItemVariant::label($v['container'] ?? null, $v['temperature'] ?? null).' · '.app(\App\Support\CafeSettings::class)->all()['currency'].($v['price'] ?? '')))->implode('<br>');
         }
         if ($field === 'tone') {
             return e(\App\Models\MenuItem::TONES[$value] ?? $value);
@@ -35,7 +44,7 @@
         </thead>
         <tbody>
             @foreach ($revision->changes as $field => [$old, $new])
-                @continue($field === 'sort')
+                @continue(in_array($field, ['sort', 'menu_item_id'], true))
                 <tr>
                     <th scope="row">{{ History::label($field) }}</th>
                     <td>{!! $render($field, $old) !!}</td>

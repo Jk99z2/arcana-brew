@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\MenuItems\Tables;
 
 use App\Models\MenuItem;
+use App\Models\MenuItemVariant;
 use App\Support\CafeSettings;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -24,6 +25,7 @@ class MenuItemsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->with('variants'))
             ->reorderable('sort')
             ->defaultSort('sort')
             ->paginated(false)
@@ -37,13 +39,13 @@ class MenuItemsTable
                     ->label('Nombre')
                     ->searchable()
                     ->description(fn (MenuItem $record) => $record->description),
-                TextColumn::make('price')
-                    ->label('Precio')
-                    ->formatStateUsing(function ($state) {
-                        $price = (float) $state;
-
-                        return app(CafeSettings::class)->all()['currency'].number_format($price, fmod($price, 1) ? 2 : 0);
-                    }),
+                TextColumn::make('presentations')
+                    ->label('Presentaciones')
+                    ->state(fn (MenuItem $record) => $record->variants->map(fn (MenuItemVariant $v) => self::presentation($v))->all())
+                    ->listWithLineBreaks()
+                    ->badge()
+                    ->color(fn (string $state, MenuItem $record) => self::marginColor($record, $state))
+                    ->placeholder('Sin presentaciones'),
                 TextColumn::make('category')
                     ->label('Categoría')
                     ->placeholder('—'),
@@ -96,5 +98,37 @@ class MenuItemsTable
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    /** "Vaso frío · $40 · 52 %" (no margin without a cost; "apagada" when it's off) */
+    public static function presentation(MenuItemVariant $v): string
+    {
+        $price = (float) $v->price;
+        $parts = [$v->presentationLabel(), app(CafeSettings::class)->all()['currency'].number_format($price, fmod($price, 1) ? 2 : 0)];
+        if (($margin = $v->margin()) !== null) {
+            $parts[] = round($margin * 100).' %';
+        }
+        if (! $v->available) {
+            $parts[] = 'apagada';
+        }
+
+        return implode(' · ', $parts);
+    }
+
+    /** Red under the low level, amber in between, green from the good level (Sitio › Ventas). Gray: off or no cost. */
+    public static function marginColor(MenuItem $record, string $state): string
+    {
+        $variant = $record->variants->first(fn (MenuItemVariant $v) => self::presentation($v) === $state);
+        $margin = $variant?->margin();
+        if (! $variant?->available || $margin === null) {
+            return 'gray';
+        }
+        $settings = app(CafeSettings::class)->all();
+
+        return match (true) {
+            $margin * 100 < (float) $settings['margin_low'] => 'danger',
+            $margin * 100 < (float) $settings['margin_mid'] => 'warning',
+            default => 'success',
+        };
     }
 }

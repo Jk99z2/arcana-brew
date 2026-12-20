@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -20,18 +19,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        // Start with the menu from config/cafe.php
-        $now = now();
-        DB::table('menu_items')->insert(collect(config('cafe.menu'))->values()->map(fn ($item, $i) => [
-            'name'        => $item['name'],
-            'description' => $item['description'] ?? '',
-            'price'       => $item['price'],
-            'tone'        => $item['tone'] ?? 'crema',
-            'image'       => null,
-            'sort'        => $i + 1,
-            'created_at'  => $now,
-            'updated_at'  => $now,
-        ])->all());
+        // The starting menu is seeded by 2026_12_20_000001_seed_menu (config/cafe.php)
     }
 
     public function down(): void

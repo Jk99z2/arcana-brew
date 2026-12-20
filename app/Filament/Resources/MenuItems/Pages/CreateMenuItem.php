@@ -37,11 +37,11 @@ class CreateMenuItem extends CreateRecord
             'id'          => 'nuevo',
             'name'        => $state['name'] ?? '',
             'description' => $state['description'] ?? '',
-            'price'       => is_numeric($state['price'] ?? null) ? $state['price'] : 0,
             'tone'        => $state['tone'] ?? 'crema',
             'image'       => static::previewFile($state['image'] ?? null),
             'available'   => (bool) ($state['available'] ?? true),
             'category'    => $state['category'] ?? null,
+            'variants'    => static::previewVariants($state['variants'] ?? []),
         ]];
     }
 

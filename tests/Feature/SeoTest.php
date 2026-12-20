@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\SeoController;
 use App\Models\MenuItem;
+use App\Models\MenuItemVariant;
 use App\Models\User;
 use App\Support\CafeSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -70,7 +71,8 @@ class SeoTest extends TestCase
 
     public function test_sitemap_lists_the_pages_and_the_images_on_the_home_page(): void
     {
-        MenuItem::where('name', 'Espresso')->update(['image' => 'cafe/espresso.webp']);
+        MenuItem::where('name', 'Americano')->update(['image' => 'cafe/americano.webp']);
+        MenuItemVariant::where('container', 'pet')->whereHas('menuItem', fn ($q) => $q->where('name', 'Cold brew latte natural'))->update(['image' => 'cafe/botella.webp']);
         $this->settings()->save(['logo' => 'cafe/logo.webp']);
 
         $xml = simplexml_load_string($this->get('/sitemap.xml')->assertOk()->getContent());
@@ -81,14 +83,14 @@ class SeoTest extends TestCase
         $this->assertSame([url('/'), url('/aviso-de-privacidad'), url('/terminos')], $locs);
 
         $images = array_map('strval', $xml->xpath('//s:url[s:loc="'.url('/').'"]/image:image/image:loc'));
-        $this->assertSame([asset('img/hero-dog.jpg'), asset('storage/cafe/logo.webp'), asset('storage/cafe/espresso.webp')], $images);
+        $this->assertSame([asset('img/hero-dog.jpg'), asset('storage/cafe/logo.webp'), asset('storage/cafe/americano.webp'), asset('storage/cafe/botella.webp')], $images);
         $this->assertSame([], $xml->xpath('//s:url[s:loc="'.url('/terminos').'"]/image:image'));
     }
 
     public function test_llms_txt_summarizes_the_cafe_menu_hours_and_contact(): void
     {
-        MenuItem::whereIn('name', ['Espresso', 'Americano'])->update(['category' => 'Calientes']);
-        MenuItem::where('name', 'Latte')->update(['available' => false]);
+        MenuItem::where('name', 'Latte natural')->update(['available' => false]);
+        MenuItemVariant::where('container', 'vaso_papel')->whereHas('menuItem', fn ($q) => $q->where('name', 'Americano'))->update(['available' => true]);
         $this->settings()->save([
             'hours'    => "Lunes a viernes: 7:00 – 20:00\nSábado: 8:00 – 14:00",
             'maps_url' => 'https://maps.app.goo.gl/abc',
@@ -98,8 +100,10 @@ class SeoTest extends TestCase
         $txt = $this->get('/llms.txt')->assertOk()->assertHeader('Content-Type', 'text/plain; charset=UTF-8')->getContent();
 
         $this->assertStringStartsWith("# Arcana Brew\n\n> En Arcana Brew creemos en el poder de una buena taza.", $txt);
-        $this->assertStringContainsString("## Menú\n\n### Calientes\n- Espresso: $35 — Intenso, puro, clásico.\n- Americano: $40", $txt);
-        $this->assertStringContainsString('- Latte: $55 — Espresso + leche vaporizada. (agotado por ahora)', $txt);
+        $this->assertStringContainsString("## Menú\n\n### Cold brew latte\n- Cold brew latte natural: Botella fría $45 — Cold brew con leche fría.", $txt);
+        $this->assertStringContainsString('- Latte natural: Vaso frío $40 — Espresso con leche. (agotado por ahora)', $txt);
+        $this->assertStringContainsString('- Americano: Vaso frío $30, Vaso de papel caliente $25 — Espresso y agua.', $txt);
+        $this->assertStringNotContainsString('Capuchino', $txt, 'products with every presentación off are left out');
         $this->assertStringContainsString("## Horario\n- Lunes a viernes: 7:00 – 20:00\n- Sábado: 8:00 – 14:00", $txt);
         $this->assertStringContainsString('- Mapa: https://maps.app.goo.gl/abc', $txt);
         $this->assertStringContainsString('- Pedidos por WhatsApp: https://wa.me/523141234567', $txt);
@@ -168,7 +172,8 @@ class SeoTest extends TestCase
 
     public function test_structured_data_describes_the_cafe_and_its_menu(): void
     {
-        MenuItem::where('name', 'Latte')->update(['available' => false]);
+        MenuItem::where('name', 'Latte natural')->update(['available' => false]);
+        MenuItemVariant::where('container', 'vaso_papel')->whereHas('menuItem', fn ($q) => $q->where('name', 'Americano'))->update(['available' => true]);
         $this->settings()->save([
             'address'  => 'Av. Principal 12, Manzanillo, Col.',
             'maps_url' => 'https://maps.app.goo.gl/abc',
@@ -183,15 +188,26 @@ class SeoTest extends TestCase
         $this->assertSame(['@type' => 'PostalAddress', 'streetAddress' => 'Av. Principal 12, Manzanillo, Col.', 'addressCountry' => 'MX'], $cafe['address']);
         $this->assertSame('https://maps.app.goo.gl/abc', $cafe['hasMap']);
         $this->assertSame(['https://instagram.com/arcanabrew'], $cafe['sameAs'], 'placeholder profiles are left out');
-        $this->assertSame('$35–$220', $cafe['priceRange']);
+        $this->assertSame('$25–$50', $cafe['priceRange']);
         $this->assertSame(asset('img/icons/icon-512.png'), $cafe['logo'], 'no logo uploaded: the icon');
 
-        // No categories: items directly on the menu
-        $items = collect($cafe['hasMenu']['hasMenuItem']);
+        // Sections = categories; products whose presentaciones are all off are left out
+        $sections = collect($cafe['hasMenu']['hasMenuSection']);
+        $this->assertSame(['Cold brew latte', 'Latte', 'Clásicos'], $sections->pluck('name')->all());
+        $items = $sections->flatMap(fn ($section) => $section['hasMenuItem']);
         $this->assertCount(8, $items);
-        $espresso = $items->firstWhere('name', 'Espresso');
-        $this->assertSame(['@type' => 'Offer', 'price' => '35.00', 'priceCurrency' => 'MXN', 'availability' => 'https://schema.org/InStock'], $espresso['offers']);
-        $this->assertSame('https://schema.org/OutOfStock', $items->firstWhere('name', 'Latte')['offers']['availability']);
+
+        // One presentación: a single Offer
+        $this->assertSame(['@type' => 'Offer', 'price' => '45.00', 'priceCurrency' => 'MXN', 'availability' => 'https://schema.org/InStock'],
+            $items->firstWhere('name', 'Cold brew latte natural')['offers']);
+        $this->assertSame('https://schema.org/OutOfStock', $items->firstWhere('name', 'Latte natural')['offers']['availability']);
+
+        // Several: one named Offer each
+        $this->assertSame([
+            ['name' => 'Vaso frío', '@type' => 'Offer', 'price' => '30.00', 'priceCurrency' => 'MXN', 'availability' => 'https://schema.org/InStock'],
+            ['name' => 'Vaso de papel caliente', '@type' => 'Offer', 'price' => '25.00', 'priceCurrency' => 'MXN', 'availability' => 'https://schema.org/InStock'],
+        ], $items->firstWhere('name', 'Americano')['offers']);
+        $this->assertStringNotContainsString('12.91', json_encode($cafe), 'costs never reach the page');
 
         // Only on the home page
         $this->get('/terminos')->assertDontSee('application/ld+json', false);
@@ -219,13 +235,18 @@ class SeoTest extends TestCase
 
     public function test_structured_data_menu_sections_follow_the_categories(): void
     {
-        MenuItem::whereIn('name', ['Espresso', 'Latte'])->update(['category' => 'Calientes']);
-        MenuItem::where('name', 'Cold Brew')->update(['category' => 'Fríos']);
+        MenuItem::query()->update(['category' => null]);
+        MenuItem::whereIn('name', ['Cold brew latte natural', 'Cold brew latte vainilla'])->update(['category' => 'Fríos']);
+        MenuItem::where('name', 'Americano')->update(['category' => 'Calientes']);
 
         $sections = $this->jsonLd($this->get('/'), 'CafeOrCoffeeShop')['hasMenu']['hasMenuSection'];
 
-        $this->assertSame(['Calientes', 'Otros', 'Fríos'], array_column($sections, 'name'), 'in menu order; no category = Otros');
-        $this->assertSame(['Espresso', 'Latte'], array_column($sections[0]['hasMenuItem'], 'name'));
+        $this->assertSame(['Fríos', 'Otros', 'Calientes'], array_column($sections, 'name'), 'in menu order; no category = Otros');
+        $this->assertSame(['Cold brew latte natural', 'Cold brew latte vainilla'], array_column($sections[0]['hasMenuItem'], 'name'));
+
+        // No categories at all: items straight on the menu
+        MenuItem::query()->update(['category' => null]);
+        $this->assertCount(8, $this->jsonLd($this->get('/'), 'CafeOrCoffeeShop')['hasMenu']['hasMenuItem']);
     }
 
     public function test_structured_data_cannot_break_out_of_its_script_tag(): void

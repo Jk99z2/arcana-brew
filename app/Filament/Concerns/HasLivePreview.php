@@ -60,6 +60,24 @@ trait HasLivePreview
         return $components;
     }
 
+    /** Repeater state of the presentaciones -> rows as CafeSettings::resolve() reads them */
+    protected static function previewVariants(mixed $state): array
+    {
+        $rows = [];
+        foreach (is_array($state) ? $state : [] as $key => $variant) {
+            $rows[] = [
+                'id'          => 'borrador-'.$key,
+                'temperature' => $variant['temperature'] ?? null,
+                'container'   => $variant['container'] ?? null,
+                'price'       => is_numeric($variant['price'] ?? null) ? $variant['price'] : 0,
+                'image'       => static::previewFile($variant['image'] ?? null),
+                'available'   => (bool) ($variant['available'] ?? true),
+            ];
+        }
+
+        return $rows;
+    }
+
     /** FileUpload state (['uuid' => path|TemporaryUploadedFile]) -> disk path or preview URL */
     protected static function previewFile(mixed $state): ?string
     {

@@ -3,6 +3,7 @@
 namespace Tests\Browser;
 
 use App\Models\MenuItem;
+use App\Models\MenuItemVariant;
 use Facebook\WebDriver\WebDriverKeys;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Laravel\Dusk\Browser;
@@ -11,7 +12,8 @@ use Tests\DuskTestCase;
 
 /**
  * Public cart flow in a real browser, at phone and desktop widths.
- * Menu = the seeded defaults (Espresso $35, Cold Brew $50, Café en grano $220, ...).
+ * Menu = the seeded defaults: one presentación on per product (Americano vaso $30,
+ * Cold brew latte natural botella $45, Latte caramelo vaso $45, ...).
  */
 class CartTest extends DuskTestCase
 {
@@ -32,27 +34,27 @@ class CartTest extends DuskTestCase
             $this->openHome($browser, $width, $height);
 
             $browser->assertMissing('#cart-bar');
-            $this->assertCardQty($browser, 'Espresso', 0, minusEnabled: false);
+            $this->assertCardQty($browser, 'Americano', 0, minusEnabled: false);
 
-            $this->press($browser, 'Espresso', 'plus');
+            $this->press($browser, 'Americano', 'plus');
             $browser->assertVisible('#cart-bar');
-            $this->assertBar($browser, '1', 'artículo', '$35');
-            $this->assertCardQty($browser, 'Espresso', 1, minusEnabled: true);
+            $this->assertBar($browser, '1', 'artículo', '$30');
+            $this->assertCardQty($browser, 'Americano', 1, minusEnabled: true);
 
-            $this->press($browser, 'Espresso', 'plus');
-            $this->assertBar($browser, '2', 'artículos', '$70');
+            $this->press($browser, 'Americano', 'plus');
+            $this->assertBar($browser, '2', 'artículos', '$60');
 
-            $this->press($browser, 'Cold Brew', 'plus');
-            $this->assertBar($browser, '3', 'artículos', '$120');
+            $this->press($browser, 'Cold brew latte natural', 'plus');
+            $this->assertBar($browser, '3', 'artículos', '$105');
 
-            $this->press($browser, 'Espresso', 'minus');
-            $this->assertBar($browser, '2', 'artículos', '$85');
+            $this->press($browser, 'Americano', 'minus');
+            $this->assertBar($browser, '2', 'artículos', '$75');
 
-            $this->press($browser, 'Espresso', 'minus');
-            $this->assertBar($browser, '1', 'artículo', '$50');
-            $this->assertCardQty($browser, 'Espresso', 0, minusEnabled: false);
+            $this->press($browser, 'Americano', 'minus');
+            $this->assertBar($browser, '1', 'artículo', '$45');
+            $this->assertCardQty($browser, 'Americano', 0, minusEnabled: false);
 
-            $this->press($browser, 'Cold Brew', 'minus');
+            $this->press($browser, 'Cold brew latte natural', 'minus');
             $browser->assertMissing('#cart-bar');
 
             $this->assertNoHorizontalOverflow($browser);
@@ -83,7 +85,7 @@ class CartTest extends DuskTestCase
                 ->assertScript('document.body.style.overflow', '');
 
             // Closing doesn't empty the cart
-            $this->assertBar($browser, '1', 'artículo', '$40');
+            $this->assertBar($browser, '1', 'artículo', '$30');
         });
     }
 
@@ -92,33 +94,33 @@ class CartTest extends DuskTestCase
     {
         $this->browse(function (Browser $browser) use ($width, $height) {
             $this->openHome($browser, $width, $height);
-            $this->press($browser, 'Espresso', 'plus');
-            $this->press($browser, 'Espresso', 'plus');
-            $this->press($browser, 'Café en grano', 'plus');
+            $this->press($browser, 'Americano', 'plus');
+            $this->press($browser, 'Americano', 'plus');
+            $this->press($browser, 'Latte caramelo', 'plus');
 
             $browser->click('#open-cart')->assertVisible('#cart-drawer');
 
             $this->assertSame([
-                ['Espresso', '2 × $35 = $70'],
-                ['Café en grano', '1 × $220 = $220'],
+                ['Americano · Vaso frío', '2 × $30 = $60'],
+                ['Latte caramelo · Vaso frío', '1 × $45 = $45'],
             ], $this->drawerLines($browser));
-            $browser->assertScript("document.querySelector('.drawer__total [data-cart-total]').textContent", '$290')
+            $browser->assertScript("document.querySelector('.drawer__total [data-cart-total]').textContent", '$105')
                 ->assertScript("document.querySelector('.drawer__total span').textContent", 'Total');
 
             // + and − inside the drawer
             $browser->click('#cart-list li:nth-child(2) .stepper button[aria-label="Agregar uno"]');
             $this->assertSame([
-                ['Espresso', '2 × $35 = $70'],
-                ['Café en grano', '2 × $220 = $440'],
+                ['Americano · Vaso frío', '2 × $30 = $60'],
+                ['Latte caramelo · Vaso frío', '2 × $45 = $90'],
             ], $this->drawerLines($browser));
-            $browser->assertScript("document.querySelector('.drawer__total [data-cart-total]').textContent", '$510');
+            $browser->assertScript("document.querySelector('.drawer__total [data-cart-total]').textContent", '$150');
 
             $browser->click('#cart-list li:nth-child(1) .stepper button[aria-label="Quitar uno"]');
             $this->assertSame([
-                ['Espresso', '1 × $35 = $35'],
-                ['Café en grano', '2 × $220 = $440'],
+                ['Americano · Vaso frío', '1 × $30 = $30'],
+                ['Latte caramelo · Vaso frío', '2 × $45 = $90'],
             ], $this->drawerLines($browser));
-            $this->assertBar($browser, '3', 'artículos', '$475');
+            $this->assertBar($browser, '3', 'artículos', '$120');
             $this->assertNoHorizontalOverflow($browser);
         });
     }
@@ -128,10 +130,10 @@ class CartTest extends DuskTestCase
     {
         $this->browse(function (Browser $browser) use ($width, $height) {
             $this->openHome($browser, $width, $height);
-            $this->press($browser, 'Espresso', 'plus');
-            $this->press($browser, 'Espresso', 'plus');
+            $this->press($browser, 'Americano', 'plus');
+            $this->press($browser, 'Americano', 'plus');
             foreach (range(1, 5) as $i) {
-                $this->press($browser, 'Café en grano', 'plus');
+                $this->press($browser, 'Cold brew latte natural', 'plus');
             }
 
             $browser->click('#open-cart')
@@ -150,13 +152,34 @@ class CartTest extends DuskTestCase
             $this->assertStringStartsWith($prefix, $opened[0]['url']);
             $this->assertSame(
                 "Hola Arcana Brew ☕, quisiera hacer un pedido:\n\n"
-                ."• 2 x Espresso (\$70)\n"
-                ."• 5 x Café en grano (\$1,100)\n\n"
-                ."*Total: \$1,170*\n\n"
+                ."• 2 x Americano · Vaso frío (\$60)\n"
+                ."• 5 x Cold brew latte natural · Botella fría (\$225)\n\n"
+                ."*Total: \$285*\n\n"
                 ."Nombre: Ana López\n"
                 .'Notas: Sin azúcar & para llevar #2',
                 rawurldecode(substr($opened[0]['url'], strlen($prefix))),
             );
+        });
+    }
+
+    #[DataProvider('viewports')]
+    public function test_each_presentation_of_a_product_is_its_own_cart_line(int $width, int $height): void
+    {
+        MenuItemVariant::where('container', 'vaso_papel')->whereHas('menuItem', fn ($q) => $q->where('name', 'Americano'))->update(['available' => true]);
+
+        $this->browse(function (Browser $browser) use ($width, $height) {
+            $this->openHome($browser, $width, $height);
+            $this->press($browser, 'Americano', 'plus', 'Vaso frío');
+            $this->press($browser, 'Americano', 'plus', 'Vaso de papel caliente');
+            $this->press($browser, 'Americano', 'plus', 'Vaso de papel caliente');
+
+            $this->assertBar($browser, '3', 'artículos', '$80');
+            $browser->click('#open-cart');
+            $this->assertSame([
+                ['Americano · Vaso frío', '1 × $30 = $30'],
+                ['Americano · Vaso de papel caliente', '2 × $25 = $50'],
+            ], $this->drawerLines($browser));
+            $this->assertNoHorizontalOverflow($browser);
         });
     }
 
@@ -167,7 +190,7 @@ class CartTest extends DuskTestCase
             $this->openHome($browser, $width, $height);
             $browser->assertScript("document.getElementById('send-order').disabled", true);
 
-            $this->press($browser, 'Latte', 'plus');
+            $this->press($browser, 'Latte natural', 'plus');
             $browser->click('#open-cart')
                 ->assertScript("document.getElementById('send-order').disabled", false);
 
@@ -187,11 +210,11 @@ class CartTest extends DuskTestCase
     #[DataProvider('viewports')]
     public function test_sold_out_products_cannot_be_added(int $width, int $height): void
     {
-        MenuItem::where('name', 'Latte')->update(['available' => false]);
+        MenuItem::where('name', 'Latte natural')->update(['available' => false]);
 
         $this->browse(function (Browser $browser) use ($width, $height) {
             $this->openHome($browser, $width, $height);
-            $card = 'article[data-name="Latte"]';
+            $card = 'article[data-name="Latte natural"]';
 
             $browser->assertPresent("{$card}.is-soldout")
                 ->assertSeeIn("{$card} .soldout", 'AGOTADO')   // CSS uppercases "Agotado"
@@ -203,8 +226,8 @@ class CartTest extends DuskTestCase
             $browser->click($card)->assertMissing('#cart-bar');
 
             // The rest of the menu still works
-            $this->press($browser, 'Cappuccino', 'plus');
-            $this->assertBar($browser, '1', 'artículo', '$55');
+            $this->press($browser, 'Americano pintado', 'plus');
+            $this->assertBar($browser, '1', 'artículo', '$30');
             $this->assertNoHorizontalOverflow($browser);
         });
     }
@@ -226,12 +249,15 @@ class CartTest extends DuskTestCase
     }
 
     /**
-     * Click + or − on a menu card, scrolled to the middle so the fixed cart bar can't cover it.
-     * behavior: 'instant' because the page sets scroll-behavior: smooth.
+     * Click + or − on a presentación of a menu card (the first one, unless named), scrolled to the
+     * middle so the fixed cart bar can't cover it. behavior: 'instant' because the page sets
+     * scroll-behavior: smooth.
      */
-    private function press(Browser $browser, string $product, string $button): void
+    private function press(Browser $browser, string $product, string $button, ?string $presentation = null): void
     {
-        $selector = sprintf('article[data-name="%s"] [data-%s]', $product, $button);
+        $selector = $presentation
+            ? sprintf('li.variant[data-name="%s · %s"] [data-%s]', $product, $presentation, $button)
+            : sprintf('article[data-name="%s"] .variant [data-%s]', $product, $button);
         $browser->script(sprintf("document.querySelector('%s').scrollIntoView({block: 'center', behavior: 'instant'});", addslashes($selector)));
         $browser->click($selector);
     }

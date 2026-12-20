@@ -61,6 +61,7 @@ class ManageSite extends Page
                         Tab::make('Textos')->schema($this->sectionFields()),
                         Tab::make('Colores')->schema($this->colorFields()),
                         Tab::make('Legal')->schema($this->legalFields()),
+                        Tab::make('Ventas')->schema($this->salesFields()),
                     ]),
             ]);
     }
@@ -214,6 +215,28 @@ class ManageSite extends Page
             MarkdownEditor::make('terms_text')->label('Términos y condiciones')->required()->maxLength(20000)
                 ->toolbarButtons([['bold', 'italic', 'link'], ['heading', 'bulletList', 'orderedList'], ['undo', 'redo']])
                 ->helperText($placeholders),
+        ];
+    }
+
+    /** Only used in the admin (margin colors in Menú); nothing here reaches the public page. */
+    private function salesFields(): array
+    {
+        return [
+            Section::make('Niveles de margen')
+                ->description('Margen = (precio − costo) ÷ precio. En la tabla del Menú, cada presentación se colorea según estos niveles.')
+                ->schema([
+                    Grid::make(2)->schema([
+                        TextInput::make('margin_low')
+                            ->label('Margen bajo: menos de')
+                            ->helperText('Abajo de este porcentaje se ve en rojo.')
+                            ->required()->integer()->minValue(0)->maxValue(100)->suffix('%'),
+                        TextInput::make('margin_mid')
+                            ->label('Margen bueno: desde')
+                            ->helperText('Desde este porcentaje se ve en verde; entre los dos, en ámbar.')
+                            ->required()->integer()->minValue(0)->maxValue(100)->suffix('%')
+                            ->gte('margin_low'),
+                    ]),
+                ]),
         ];
     }
 

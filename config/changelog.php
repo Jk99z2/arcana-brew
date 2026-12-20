@@ -5,6 +5,18 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.9.0',
+        'date'    => '2026-12-20',
+        'title'   => 'Presentaciones, costos y recetas',
+        'items'   => [
+            'Cada producto tiene presentaciones: botella, vaso o vaso de papel, fría o caliente, cada una con su precio, su costo y su foto (opcional).',
+            'En Menú se ve el margen de cada presentación, en rojo, ámbar o verde según los niveles de la nueva pestaña Sitio › Ventas.',
+            'La página muestra el precio de cada presentación y el carrito deja elegir botella o vaso; el mensaje de WhatsApp dice cuál.',
+            'Nueva sección Recetas, vacía para llenarla cuando quieran: texto o un archivo. Los archivos entran en el respaldo diario.',
+            'El menú de arranque es el de Arcana (cold brew latte, latte y clásicos) con precios y costos de la hoja de costos. Lo caliente en vaso de papel y el capuchino vienen apagados.',
+        ],
+    ],
+    [
         'version' => '1.8.0',
         'date'    => '2026-10-10',
         'title'   => 'SEO, ícono, logo y páginas legales',

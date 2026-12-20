@@ -287,9 +287,11 @@ Production runs MySQL 8.4, the default run uses SQLite. The same feature suite c
 
 ```bash
 docker compose --profile test-mysql up -d --wait mysql-test                                    # in-memory MySQL 8.4
-docker compose exec -u www-data -e HOME=/tmp app php artisan test --configuration=phpunit.mysql.xml
+docker compose exec -u www-data -e HOME=/tmp app vendor/bin/phpunit --configuration=phpunit.mysql.xml
 docker compose --profile test-mysql down                                                       # data is gone
 ```
+
+Call PHPUnit directly for this run: `php artisan test` always adds `--configuration=phpunit.xml` before yours, and PHPUnit 12 then ends with exit code 1 even when every test passes.
 
 `phpunit.mysql.xml` points at host `mysql-test`, database `arcana_test` (fixed, non-secret test credentials) and sets `ARCANA_TEST_DB=mysql`. `tests/TestCase.php` accepts MySQL only with that marker **and** that exact host and database, so it can never run on the production `db` service; the default run still accepts sqlite `:memory:` only.
 

@@ -128,7 +128,7 @@ jobs:
             -v "$PWD/tests:/var/www/app/tests:ro" \
             -v "$PWD/phpunit.mysql.xml:/var/www/app/phpunit.mysql.xml:ro" \
             arcana-brew:latest \
-            php artisan test --configuration=phpunit.mysql.xml
+            vendor/bin/phpunit --configuration=phpunit.mysql.xml
 
   browser:
     name: Browser tests (Dusk)

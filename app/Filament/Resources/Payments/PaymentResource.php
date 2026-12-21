@@ -42,7 +42,7 @@ class PaymentResource extends Resource
 
     protected static ?string $slug = 'cobros';
 
-    protected static ?int $navigationSort = 0;
+    protected static ?int $navigationSort = -1;
 
     public static function canCreate(): bool
     {

@@ -2,8 +2,8 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\Pages\ManageSite;
 use App\Filament\Pages\Novedades;
+use App\Filament\Pages\Tablero;
 use App\Http\Controllers\PreviewController;
 use App\Http\Middleware\NoIndex;
 use App\Support\CafeSettings;
@@ -41,9 +41,11 @@ class AdminPanelProvider extends PanelProvider
                     500 => '#3E744A', 600 => '#2F5C38', 700 => '#264429', 800 => '#1F3922', 900 => '#1A301D', 950 => '#0D1A0F',
                 ],
             ])
-            ->homeUrl(fn () => ManageSite::getUrl())
+            // Tablero (sales, what's owed, cash per partner) is the admin's home
+            ->homeUrl(fn () => Tablero::getUrl())
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
+            ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             // Vista previa iframe (see App\Filament\Concerns\HasLivePreview)
             ->authenticatedRoutes(function () {
                 Route::get('preview', PreviewController::class)->name('preview');

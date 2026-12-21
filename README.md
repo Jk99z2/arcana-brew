@@ -15,12 +15,15 @@ Versión actual: ver `config/changelog.php` o **Novedades** en el panel.
 El panel está en **/admin**: en internet, la dirección del sitio + `/admin` (por ejemplo https://arcana.ejp-dev.com/admin); en este equipo, http://localhost:8080/admin. Entra con tu correo y contraseña.
 Si no tienes usuario, pídeselo a quien instaló el sitio.
 
-En el menú lateral hay siete secciones:
+Al entrar ves el **Tablero**. En el menú lateral están estas secciones:
 
 | Sección | Para qué sirve |
 | --- | --- |
+| **Tablero** | Ventas de hoy y de la semana, lo que deben los clientes, lo cobrado hoy por cada socio y lo más vendido |
 | **Pedidos** | Registrar pedidos y ventas (la caja), marcarlos listos, entregados o cancelados |
 | **Clientes** | Compañeros y clientes que piden, con sus pedidos |
+| **Cobros** | Todos los pagos recibidos, con filtros |
+| **Reportes** | Ventas por día, producto, presentación y socio, y cobros por forma de pago, con descarga en CSV |
 | **Sitio** | Datos del negocio, portada, colores, niveles de margen y código de pedido |
 | **Menú** | Productos, presentaciones (botella, vaso…), precios, costos y fotos |
 | **Recetas** | Recetas de cada presentación, en texto o en un archivo |
@@ -146,6 +149,30 @@ Los pedidos se registran aquí, en el panel. La página pública no cambia: sigu
 - **Anular**: para un cobro registrado por error o un dinero devuelto. Pide motivo. El cobro no se borra: queda como anulado y sus pedidos vuelven a quedar por cobrar.
 - Los cobros no entran al Historial: cada uno guarda quién lo recibió y, si se anuló, quién y por qué.
 
+## Tablero
+
+Es la página de inicio del panel. Se actualiza sola cada minuto.
+
+- **Ventas de hoy** y **Ventas de la semana** (de lunes a hoy), con el número de pedidos. Un toque abre el reporte de ese periodo.
+- **Ticket promedio de la semana** (ventas entre pedidos) y su margen bruto.
+- **Por cobrar**: lo que falta pagar de los pedidos entregados (fiado y ventas de mostrador sin cobrar). Un toque abre la pestaña Por cobrar de Pedidos.
+- **Recibido hoy por socio**: efectivo y transferencias que cobró cada uno hoy. Sirve para cuadrar quién tiene el efectivo.
+- **Más vendidos de la semana**: los 5 productos que más vendieron desde el lunes.
+- Botones **Nuevo pedido** y **Ver reportes** arriba.
+
+## Reportes
+
+- Arriba eliges el **periodo**: hoy, ayer, esta semana, semana pasada, este mes, mes pasado o **Elegir fechas** (desde, hasta). La semana empieza en lunes.
+- Primero salen los totales: ventas, ticket promedio, margen bruto (ventas menos el costo de lo vendido, sin equipo ni gastos fijos), lo cobrado y lo que deben hoy.
+- Luego cinco tablas, cada una con su botón **Descargar CSV** para abrirla en Excel o Google Sheets:
+  - **Por día**: pedidos, ventas, costo y margen de cada día.
+  - **Por producto**: unidades, ventas, costo, margen y qué parte de las ventas fue de cada producto.
+  - **Por presentación**: botellas y vasos, fríos o calientes. Cuántos salieron, para reponer.
+  - **Por socio**: las ventas que registró cada uno y el dinero que recibió, en efectivo y por transferencia. El reparto entre socios lo hacen ustedes.
+  - **Por forma de pago**: efectivo contra transferencia.
+- **Qué cuenta**: una venta cuenta el día que se **entregó**; los pedidos cancelados o sin entregar no cuentan. Un cobro cuenta el día que se **recibió**; los anulados no cuentan. Por eso ventas y cobrado de un mismo periodo pueden ser distintos (fiado, abonos).
+- Una venta en termo cuenta con el precio que le pusieron en el pedido. El costo es el que tenía la presentación cuando se registró el pedido; si alguna no tenía costo, el reporte avisa porque su margen se ve más alto.
+
 ## Menú
 
 Cada **producto** es una bebida del menú (ej. Latte vainilla). Cada producto tiene una o varias **presentaciones**: la forma en que se vende, con su propio precio.
@@ -238,6 +265,8 @@ docker compose exec app php artisan view:clear
 ```
 Public page  GET /  → MenuController → CafeSettings::all() → home.blade.php
 Admin        /admin → Filament panel (AdminPanelProvider)
+               Tablero    Pages/Tablero (home)  → Widgets/*  ─┐
+               Reportes   Pages/Reportes        → ────────────┴→ App\Support\Reports (read only)
                Pedidos    Resources/Orders      → OrderBook::save() (caja) → orders + order_items
                Clientes   Resources/Customers   → Customer (balance), Registrar abono → Ledger
                Cobros     Resources/Payments    → Ledger::record() / void() → payments + payment_allocations
@@ -271,6 +300,8 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
   - `customers.credit_limit` is optional: `Ledger::limitWarning()` compares it with balance + unpaid open orders + the order being taken and only warns.
   - `Ledger::deliverAndPay()` («Entregado y pagado»), `payRemaining()`, `record()` (validates amount > 0 with 2 decimals, method, no future date) and `exposure()`.
   - `php artisan arcana:recalcular-saldos` rebuilds every allocation, `orders.paid` and balance from the cobros (a check after a restore; the panel keeps them current on its own). The migration `2026_12_21_000000` starts existing customers with what they had delivered as owed, since there were no cobros before 1.11.0.
+- **Reports** (1.13.0, «Tablero y reportes»). `App\Support\Reports` only reads. `Reports::forPreset($preset, $from, $until)` builds a range in `app.timezone` (`hoy`, `ayer`, `semana` and `semana_pasada` starting Monday, `mes`, `mes_pasado`, `rango`; swapped dates are put in order, ranges are cut at `MAX_DAYS` = 400). Sales are `Order::sold()` by `delivered_at`; cobros are `Payment::valid()` by `paid_at`; cost is each line's `unit_cost` × `qty` (a null cost counts 0 and is reported as `missing_cost`). Everything is summed in centavos in PHP, so SQLite and MySQL give the same figures. `summary()`, `owed()` (delivered orders' `total − paid`, independent of the range) and five tables (`byDay`: every day up to today; `byProduct`: by the line's copied name; `byPresentation`; `byPartner`: orders by `created_by` + cobros by `received_by`, every user plus «Sin usuario»; `byMethod`), each `['key', 'title', 'columns' => [key => [label, type]], 'rows', 'total']` with raw values. `display()` formats for the page; `raw()` / `csv()` for the download (UTF-8 BOM, comma separated, `1234.50`, percentages as `55.0`, text starting with `= + - @` prefixed with `'`).
+  - `Pages/Tablero` extends Filament's `Dashboard` (route `/admin`, the panel's `homeUrl`); widgets in `app/Filament/Widgets` (`discoverWidgets`): `SalesStatsWidget` (stats), `CashTodayWidget` and `TopProductsWidget` (view `filament.widgets.report-table`), polling every 60 s. `Pages/Reportes` (`/admin/reportes?periodo=…&desde=…&hasta=…`, Livewire `#[Url]` properties) renders `filament.pages.reportes`; table markup is shared in `filament.reports.table`. «Descargar CSV» calls `downloadCsv($table)`, a Livewire `streamDownload` (no route, no new package).
 - **Time zone**: the skeleton's `config/app.php` fixes `UTC`. `App\Providers\ArcanaServiceProvider` sets `app.timezone` and PHP's default zone from `config('cafe.timezone')` (`APP_TIMEZONE`, default `America/Mexico_City`), so "Hoy", order codes and `delivered_at` use local time. Timestamps written before 1.10.0 (Historial, settings) were stored in UTC and now display 6 hours later than they happened.
 - **History** (`App\Support\History`, `revisions` table): records `{field: [old, new]}` for every settings save and product or presentación create/update/delete (subjects `sitio`, `producto`, `presentacion`; sort-only updates are skipped). A product delete also stores its presentaciones (`variants`), so undo brings them back. `undo()` applies the old side and records itself as `restored`. Keeps the newest 300 revisions. Revisions from before 1.9.0 may hold a product `price`: it's shown but no longer undone.
 - **Uploads** go to the `public` disk under `cafe/`. A file is deleted only when neither the live site nor any kept revision references it, so undoing a photo change brings the photo back.
@@ -319,7 +350,7 @@ Placeholder social links (`https://instagram.com/`, `https://tiktok.com/@`) are 
 docker compose exec -u www-data -e HOME=/tmp app php artisan test
 ```
 
-Feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu`, the migration of older menus, `OrdersTest`: the caja, price and cost copies, editing, statuses and cancelling, codes, the "Hoy" tab in local time, money math and customers, `PaymentsTest`, and `WhatsAppPasteTest`: reading pasted messages, the draft and its warnings, the code kept or replaced, and the paste action). They run in a few seconds against an in-memory SQLite database, never MySQL:
+Feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu`, the migration of older menus, `OrdersTest`: the caja, price and cost copies, editing, statuses and cancelling, codes, the "Hoy" tab in local time, money math and customers, `PaymentsTest`, `WhatsAppPasteTest`: reading pasted messages, the draft and its warnings, the code kept or replaced, and the paste action, and `ReportsTest`: each report's figures by delivery day in local time, ranges, CSV, the Reportes page and the Tablero widgets). They run in a few seconds against an in-memory SQLite database, never MySQL:
 
 - `phpunit.xml` forces every test variable with both `<server force="true">` and `<env force="true">`. The container's real `DB_CONNECTION=mysql` lives in `$_SERVER`, which Laravel reads first; with `<env>` alone the tests would run against the live database and `RefreshDatabase` would wipe it.
 - `tests/TestCase.php` checks the configuration Laravel actually booted with, before any trait touches the database, and stops the run unless it's `testing` + `sqlite :memory:`.

@@ -14,7 +14,7 @@
             </thead>
             <tbody>
                 @foreach ($table['rows'] as $row)
-                    <tr @class(['is-zero' => ($row['sales'] ?? $row['received'] ?? $row['amount'] ?? 1) === 0])>
+                    <tr @class(['is-zero' => ($row['sales'] ?? $row['received'] ?? $row['amount'] ?? $row['visitors'] ?? 1) === 0])>
                         @foreach ($table['columns'] as $key => $column)
                             <td class="{{ in_array($column['type'], ['text', 'date']) ? '' : 'num' }}">{{ \App\Support\Reports::display($row[$key] ?? null, $column['type']) }}</td>
                         @endforeach

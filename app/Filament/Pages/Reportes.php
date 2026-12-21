@@ -15,8 +15,8 @@ use Livewire\Attributes\Url;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Reportes: sales by day, product, presentación and partner, and cobros by method, for a
- * range of days, each with a CSV download. Figures come from App\Support\Reports.
+ * Reportes: sales by day, product, presentación and partner, cobros by method and visitas to
+ * the menu page, for a range of days, each with a CSV download. Figures come from App\Support\Reports.
  */
 class Reportes extends Page
 {
@@ -102,6 +102,7 @@ class Reportes extends Page
         return [
             'report' => $report,
             'summary' => $report->summary(),
+            'visits' => $report->visitSummary(),
             'owed' => Reports::owed(),
             'tables' => $report->tables(),
             'notes' => [
@@ -110,6 +111,7 @@ class Reportes extends Page
                 'presentacion' => 'Cuántas botellas y vasos salieron, para reponer.',
                 'socio' => 'Ventas que registró cada uno (entregadas en estas fechas) y dinero que recibió en estas fechas. El reparto entre socios lo hacen ustedes.',
                 'pago' => 'Un cobro cuenta el día que se recibió. Los cobros anulados no cuentan.',
+                'visitas' => 'Una visita es una persona en un día, aunque abra la página varias veces. No cuentan robots ni quien abrió el panel. Pedidos por WhatsApp: los pegados ese día, sin los cancelados. Se cuenta desde la versión 1.14.0.',
             ],
         ];
     }

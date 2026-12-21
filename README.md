@@ -19,11 +19,11 @@ Al entrar ves el **Tablero**. En el menú lateral están estas secciones:
 
 | Sección | Para qué sirve |
 | --- | --- |
-| **Tablero** | Ventas de hoy y de la semana, lo que deben los clientes, lo cobrado hoy por cada socio y lo más vendido |
+| **Tablero** | Ventas de hoy y de la semana, lo que deben los clientes, visitas a la página, lo cobrado hoy por cada socio y lo más vendido |
 | **Pedidos** | Registrar pedidos y ventas (la caja), marcarlos listos, entregados o cancelados |
 | **Clientes** | Compañeros y clientes que piden, con sus pedidos |
 | **Cobros** | Todos los pagos recibidos, con filtros |
-| **Reportes** | Ventas por día, producto, presentación y socio, y cobros por forma de pago, con descarga en CSV |
+| **Reportes** | Ventas por día, producto, presentación y socio, cobros por forma de pago y visitas a la página, con descarga en CSV |
 | **Sitio** | Datos del negocio, portada, colores, niveles de margen y código de pedido |
 | **Menú** | Productos, presentaciones (botella, vaso…), precios, costos y fotos |
 | **Recetas** | Recetas de cada presentación, en texto o en un archivo |
@@ -156,6 +156,7 @@ Es la página de inicio del panel. Se actualiza sola cada minuto.
 - **Ventas de hoy** y **Ventas de la semana** (de lunes a hoy), con el número de pedidos. Un toque abre el reporte de ese periodo.
 - **Ticket promedio de la semana** (ventas entre pedidos) y su margen bruto.
 - **Por cobrar**: lo que falta pagar de los pedidos entregados (fiado y ventas de mostrador sin cobrar). Un toque abre la pestaña Por cobrar de Pedidos.
+- **Visitas a la página**: cuántas personas abrieron el menú hoy, en la semana y en el mes, con las vistas de la página, y cuántos pedidos por WhatsApp llegaron en la semana comparados con las visitas (ver «Visitas» abajo).
 - **Recibido hoy por socio**: efectivo y transferencias que cobró cada uno hoy. Sirve para cuadrar quién tiene el efectivo.
 - **Más vendidos de la semana**: los 5 productos que más vendieron desde el lunes.
 - Botones **Nuevo pedido** y **Ver reportes** arriba.
@@ -163,15 +164,25 @@ Es la página de inicio del panel. Se actualiza sola cada minuto.
 ## Reportes
 
 - Arriba eliges el **periodo**: hoy, ayer, esta semana, semana pasada, este mes, mes pasado o **Elegir fechas** (desde, hasta). La semana empieza en lunes.
-- Primero salen los totales: ventas, ticket promedio, margen bruto (ventas menos el costo de lo vendido, sin equipo ni gastos fijos), lo cobrado y lo que deben hoy.
-- Luego cinco tablas, cada una con su botón **Descargar CSV** para abrirla en Excel o Google Sheets:
+- Primero salen los totales: ventas, ticket promedio, margen bruto (ventas menos el costo de lo vendido, sin equipo ni gastos fijos), lo cobrado, lo que deben hoy y las visitas a la página.
+- Luego seis tablas, cada una con su botón **Descargar CSV** para abrirla en Excel o Google Sheets:
   - **Por día**: pedidos, ventas, costo y margen de cada día.
   - **Por producto**: unidades, ventas, costo, margen y qué parte de las ventas fue de cada producto.
   - **Por presentación**: botellas y vasos, fríos o calientes. Cuántos salieron, para reponer.
   - **Por socio**: las ventas que registró cada uno y el dinero que recibió, en efectivo y por transferencia. El reparto entre socios lo hacen ustedes.
   - **Por forma de pago**: efectivo contra transferencia.
+  - **Visitas a la página**: visitas, vistas de la página y pedidos por WhatsApp de cada día, y cuántos pedidos hubo por cada 100 visitas.
 - **Qué cuenta**: una venta cuenta el día que se **entregó**; los pedidos cancelados o sin entregar no cuentan. Un cobro cuenta el día que se **recibió**; los anulados no cuentan. Por eso ventas y cobrado de un mismo periodo pueden ser distintos (fiado, abonos).
 - Una venta en termo cuenta con el precio que le pusieron en el pedido. El costo es el que tenía la presentación cuando se registró el pedido; si alguna no tenía costo, el reporte avisa porque su margen se ve más alto.
+
+### Visitas
+
+- Se cuentan desde la versión 1.14.0, solo en la página del menú (no en las páginas legales).
+- Una **visita** es una persona en un día: si abre la página tres veces el mismo día, es 1 visita y 3 vistas. Si vuelve otro día, es otra visita.
+- No cuentan los robots (Google, vistas previas de enlaces de WhatsApp o Facebook, revisiones automáticas del servidor) ni el navegador de alguien que abrió el panel en ese teléfono o computadora.
+- No se guarda quién visitó: ni IP, ni navegador, ni cookies. Solo los totales de cada día.
+- Dos personas con el mismo modelo de teléfono en la misma red wifi (por ejemplo, la oficina) pueden contar como una sola visita, así que el número puede quedar un poco abajo.
+- **Pedidos por WhatsApp** son los pedidos con origen WhatsApp registrados ese día (sin los cancelados). La comparación es aproximada: alguien puede ver el menú un día y pedir otro, o pedir por WhatsApp sin abrir la página.
 
 ## Menú
 
@@ -264,6 +275,7 @@ docker compose exec app php artisan view:clear
 
 ```
 Public page  GET /  → MenuController → CafeSettings::all() → home.blade.php
+                     └→ CountVisit::terminate() (after the response) → VisitCounter → visit_days + visit_seen
 Admin        /admin → Filament panel (AdminPanelProvider)
                Tablero    Pages/Tablero (home)  → Widgets/*  ─┐
                Reportes   Pages/Reportes        → ────────────┴→ App\Support\Reports (read only)
@@ -301,7 +313,11 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
   - `Ledger::deliverAndPay()` («Entregado y pagado»), `payRemaining()`, `record()` (validates amount > 0 with 2 decimals, method, no future date) and `exposure()`.
   - `php artisan arcana:recalcular-saldos` rebuilds every allocation, `orders.paid` and balance from the cobros (a check after a restore; the panel keeps them current on its own). The migration `2026_12_21_000000` starts existing customers with what they had delivered as owed, since there were no cobros before 1.11.0.
 - **Reports** (1.13.0, «Tablero y reportes»). `App\Support\Reports` only reads. `Reports::forPreset($preset, $from, $until)` builds a range in `app.timezone` (`hoy`, `ayer`, `semana` and `semana_pasada` starting Monday, `mes`, `mes_pasado`, `rango`; swapped dates are put in order, ranges are cut at `MAX_DAYS` = 400). Sales are `Order::sold()` by `delivered_at`; cobros are `Payment::valid()` by `paid_at`; cost is each line's `unit_cost` × `qty` (a null cost counts 0 and is reported as `missing_cost`). Everything is summed in centavos in PHP, so SQLite and MySQL give the same figures. `summary()`, `owed()` (delivered orders' `total − paid`, independent of the range) and five tables (`byDay`: every day up to today; `byProduct`: by the line's copied name; `byPresentation`; `byPartner`: orders by `created_by` + cobros by `received_by`, every user plus «Sin usuario»; `byMethod`), each `['key', 'title', 'columns' => [key => [label, type]], 'rows', 'total']` with raw values. `display()` formats for the page; `raw()` / `csv()` for the download (UTF-8 BOM, comma separated, `1234.50`, percentages as `55.0`, text starting with `= + - @` prefixed with `'`).
-  - `Pages/Tablero` extends Filament's `Dashboard` (route `/admin`, the panel's `homeUrl`); widgets in `app/Filament/Widgets` (`discoverWidgets`): `SalesStatsWidget` (stats), `CashTodayWidget` and `TopProductsWidget` (view `filament.widgets.report-table`), polling every 60 s. `Pages/Reportes` (`/admin/reportes?periodo=…&desde=…&hasta=…`, Livewire `#[Url]` properties) renders `filament.pages.reportes`; table markup is shared in `filament.reports.table`. «Descargar CSV» calls `downloadCsv($table)`, a Livewire `streamDownload` (no route, no new package).
+  - `Pages/Tablero` extends Filament's `Dashboard` (route `/admin`, the panel's `homeUrl`); widgets in `app/Filament/Widgets` (`discoverWidgets`): `SalesStatsWidget` and `VisitsStatsWidget` (stats), `CashTodayWidget` and `TopProductsWidget` (view `filament.widgets.report-table`), polling every 60 s. `Pages/Reportes` (`/admin/reportes?periodo=…&desde=…&hasta=…`, Livewire `#[Url]` properties) renders `filament.pages.reportes`; table markup is shared in `filament.reports.table`. «Descargar CSV» calls `downloadCsv($table)`, a Livewire `streamDownload` (no route, no new package).
+- **Visits** (1.14.0). `App\Support\VisitCounter`, called from the terminable middleware `App\Http\Middleware\CountVisit` on the `home` route only (GET `/`, status 200). `counts()` skips non-GET, empty or bot User-Agents (`VisitCounter::BOTS`: crawlers, link-preview fetchers such as `facebookexternalhit` and `WhatsApp/`, monitors, headless browsers, curl and other HTTP libraries, so `deploy/bin/health` and CI never count), requests whose `Accept` lacks `text/html`, prefetches (`Sec-Purpose`/`Purpose`), and requests carrying the admin's session cookie (`config('session.cookie')`; public routes have no session, so only its presence is checked). `terminate()` runs after the page has been sent, so the write never delays it; `record()` catches everything and `report()`s it.
+  - `visit_days` (`day` primary key, `visitors`, `views`, `salt`): the day's first visit inserts the row with a random 32-byte `salt`. A visitor is `hash_hmac('sha256', ip."\n".userAgent, salt)` in `visit_seen` (`day`, `hash`, composite primary key); `insertOrIgnore` tells a new visitor from a repeat. The IP is `CF-Connecting-IP` when the direct peer (`REMOTE_ADDR`) is a private or loopback address (cloudflared on the Docker network), else `$request->ip()`.
+  - `forgetBefore($day)` deletes `visit_seen` rows and clears `salt` for earlier days; it runs on the first visit of each day and from the schedule (`arcana:olvidar-visitantes`, 00:10, registered in `ArcanaServiceProvider`, run by the `schedule:run` cron that `deploy/bin/install` adds). After that only the daily counts remain.
+  - `Reports::byVisits()` (table `visitas`) lists every day of the range with `visitors`, `views`, `whatsapp` (orders with `source = whatsapp`, not cancelled, by `created_at`) and `rate` = whatsapp / visitors; `visitSummary()` is its total row.
 - **Time zone**: the skeleton's `config/app.php` fixes `UTC`. `App\Providers\ArcanaServiceProvider` sets `app.timezone` and PHP's default zone from `config('cafe.timezone')` (`APP_TIMEZONE`, default `America/Mexico_City`), so "Hoy", order codes and `delivered_at` use local time. Timestamps written before 1.10.0 (Historial, settings) were stored in UTC and now display 6 hours later than they happened.
 - **History** (`App\Support\History`, `revisions` table): records `{field: [old, new]}` for every settings save and product or presentación create/update/delete (subjects `sitio`, `producto`, `presentacion`; sort-only updates are skipped). A product delete also stores its presentaciones (`variants`), so undo brings them back. `undo()` applies the old side and records itself as `restored`. Keeps the newest 300 revisions. Revisions from before 1.9.0 may hold a product `price`: it's shown but no longer undone.
 - **Uploads** go to the `public` disk under `cafe/`. A file is deleted only when neither the live site nor any kept revision references it, so undoing a photo change brings the photo back.
@@ -350,7 +366,7 @@ Placeholder social links (`https://instagram.com/`, `https://tiktok.com/@`) are 
 docker compose exec -u www-data -e HOME=/tmp app php artisan test
 ```
 
-Feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu`, the migration of older menus, `OrdersTest`: the caja, price and cost copies, editing, statuses and cancelling, codes, the "Hoy" tab in local time, money math and customers, `PaymentsTest`, `WhatsAppPasteTest`: reading pasted messages, the draft and its warnings, the code kept or replaced, and the paste action, and `ReportsTest`: each report's figures by delivery day in local time, ranges, CSV, the Reportes page and the Tablero widgets). They run in a few seconds against an in-memory SQLite database, never MySQL:
+Feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu`, the migration of older menus, `OrdersTest`: the caja, price and cost copies, editing, statuses and cancelling, codes, the "Hoy" tab in local time, money math and customers, `PaymentsTest`, `WhatsAppPasteTest`: reading pasted messages, the draft and its warnings, the code kept or replaced, and the paste action, and `ReportsTest`: each report's figures by delivery day in local time, ranges, CSV, the Reportes page and the Tablero widgets, and `VisitsTest`: what counts as a visit, bots and admins left out, nothing personal stored, the tunnel's real IP, yesterday's hashes forgotten, a failing write not breaking the page, and the visits report). They run in a few seconds against an in-memory SQLite database, never MySQL:
 
 - `phpunit.xml` forces every test variable with both `<server force="true">` and `<env force="true">`. The container's real `DB_CONNECTION=mysql` lives in `$_SERVER`, which Laravel reads first; with `<env>` alone the tests would run against the live database and `RefreshDatabase` would wipe it.
 - `tests/TestCase.php` checks the configuration Laravel actually booted with, before any trait touches the database, and stops the run unless it's `testing` + `sqlite :memory:`.
@@ -404,7 +420,7 @@ Add an entry at the top of `config/changelog.php` (version, date, title, items i
 
 Two named volumes survive rebuilds and `docker compose down`; `docker compose down -v` deletes them:
 
-- `db-data`: MySQL (menu, orders, customers, settings, history, admin users)
+- `db-data`: MySQL (menu, orders, customers, settings, history, admin users, daily visit counts)
 - `cafe-storage`: uploaded photos, logo and favicon, and the files attached to Recetas
 
 ### Automatic backups

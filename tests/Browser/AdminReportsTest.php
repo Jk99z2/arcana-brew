@@ -8,12 +8,13 @@ use App\Models\User;
 use App\Support\Ledger;
 use App\Support\OrderBook;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\DB;
 use Laravel\Dusk\Browser;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DuskTestCase;
 
 /**
- * Tablero and Reportes in a real browser, at phone and desktop widths: the lazy widgets load,
+ * Tablero (with visitas) and Reportes in a real browser, at phone and desktop widths: the lazy widgets load,
  * the tables fit (they scroll inside their box, the page doesn't), the period picker works.
  * Screenshots are kept in storage/dusk/screenshots (uploaded by CI).
  */
@@ -41,6 +42,7 @@ class AdminReportsTest extends DuskTestCase
         $ana = Customer::create(['name' => 'Ana']);
         OrderBook::save(['customer_id' => $ana->id], [['variant_id' => $caramelo->id, 'qty' => 2, 'unit_price' => '40']], null, true);
         auth()->logout();
+        DB::table('visit_days')->insert(['day' => now()->toDateString(), 'visitors' => 5, 'views' => 8, 'salt' => null]);
 
         return $admin;
     }
@@ -63,6 +65,8 @@ class AdminReportsTest extends DuskTestCase
                 ->waitForText('Ventas de hoy')
                 ->waitForText('Recibido hoy por socio')
                 ->waitForText('Más vendidos de la semana')
+                ->waitForText('Visitas de hoy')
+                ->assertSee('8 vistas de la página')
                 ->assertSee('$140')            // $60 + $80
                 ->assertSee('Por cobrar')
                 ->assertSee('Cold brew latte caramelo');
@@ -71,6 +75,7 @@ class AdminReportsTest extends DuskTestCase
 
             $browser->visit('/admin/reportes')
                 ->waitForText('Por presentación')
+                ->assertSee('Vistas de la página')
                 ->assertSee('Botella fría')
                 ->assertSee('Descargar CSV');
             $this->assertNoHorizontalOverflow($browser);

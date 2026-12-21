@@ -3,6 +3,7 @@
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\SeoController;
+use App\Http\Middleware\CountVisit;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -19,7 +20,8 @@ Route::withoutMiddleware([
     ShareErrorsFromSession::class,
     PreventRequestForgery::class,
 ])->group(function () {
-    Route::get('/', [MenuController::class, 'index'])->name('home');
+    // Visitas for the Tablero: counted after the page is sent, nothing personal kept
+    Route::get('/', [MenuController::class, 'index'])->middleware(CountVisit::class)->name('home');
     Route::get('/aviso-de-privacidad', [PageController::class, 'privacy'])->name('privacy');
     Route::get('/terminos', [PageController::class, 'terms'])->name('terms');
 

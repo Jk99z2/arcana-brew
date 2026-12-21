@@ -5,12 +5,13 @@ namespace App\Filament\Pages;
 use App\Filament\Widgets\CashTodayWidget;
 use App\Filament\Widgets\SalesStatsWidget;
 use App\Filament\Widgets\TopProductsWidget;
+use App\Filament\Widgets\VisitsStatsWidget;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Dashboard;
 use Filament\Support\Icons\Heroicon;
 
-/** Tablero: the admin's home. Sales of today and the week, what's owed, cash per partner, best sellers. */
+/** Tablero: the admin's home. Sales of today and the week, what's owed, visitas to the page, cash per partner, best sellers. */
 class Tablero extends Dashboard
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHome;
@@ -23,7 +24,7 @@ class Tablero extends Dashboard
 
     public function getWidgets(): array
     {
-        return [SalesStatsWidget::class, CashTodayWidget::class, TopProductsWidget::class];
+        return [SalesStatsWidget::class, VisitsStatsWidget::class, CashTodayWidget::class, TopProductsWidget::class];
     }
 
     public function getColumns(): int|array

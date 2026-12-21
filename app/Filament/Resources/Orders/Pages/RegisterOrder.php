@@ -45,6 +45,11 @@ abstract class RegisterOrder extends Page
 
     public ?array $data = [];
 
+    /** «Pegar de WhatsApp» (Nuevo pedido only): what to check before saving, and the message's code */
+    public array $pasteWarnings = [];
+
+    public ?string $pastedCode = null;
+
     abstract protected function existingOrder(): ?Order;
 
     public function form(Schema $schema): Schema
@@ -148,6 +153,8 @@ abstract class RegisterOrder extends Page
             'total' => OrderTotals::format($this->cartTotal()),
             'count' => array_sum(array_map(fn ($l) => (int) $l['qty'], $this->lines)),
             'isEdit' => $this->existingOrder() !== null,
+            'pasteWarnings' => $this->pasteWarnings,
+            'pastedCode' => $this->pastedCode,
         ];
     }
 
@@ -228,6 +235,9 @@ abstract class RegisterOrder extends Page
     public function save(bool $delivered = false, bool $paid = false): void
     {
         $data = $this->form->getState();
+        if (! $this->existingOrder() && filled($this->pastedCode)) {
+            $data['code'] = $this->pastedCode;
+        }
         if ($paid && ! array_key_exists($data['payment_method'] ?? '', Payment::METHODS)) {
             $data['payment_method'] = 'efectivo';
         }

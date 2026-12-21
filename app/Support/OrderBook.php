@@ -21,7 +21,8 @@ class OrderBook
     public const MAX_PRICE = 9999;
 
     /**
-     * @param  array  $data  customer_id, customer_name, source, notes
+     * @param  array  $data  customer_id, customer_name, source, notes, and code (new orders only: the
+     *                      code of a pasted WhatsApp message, used when no other order has it)
      * @param  array  $lines  each: item_id (existing line) or variant_id (new line), qty, unit_price
      */
     public static function save(array $data, array $lines, ?Order $order = null, bool $delivered = false): Order
@@ -60,6 +61,14 @@ class OrderBook
         return DB::transaction(function () use ($data, $lines, $order, $delivered, $customer, $source) {
             $order ??= new Order;
             $existing = $order->exists ? $order->items()->get()->keyBy('id') : collect();
+
+            // A pasted message keeps the code the page gave it, unless another order already has it
+            if (! $order->exists && filled($data['code'] ?? null)) {
+                $code = WhatsAppOrder::code((string) $data['code']);
+                if ($code !== null && ! Order::where('code', $code)->exists()) {
+                    $order->code = $code;
+                }
+            }
 
             $order->fill([
                 'customer_id' => $customer?->id,

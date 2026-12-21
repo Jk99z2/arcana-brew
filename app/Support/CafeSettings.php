@@ -131,6 +131,12 @@ class CafeSettings
             }
         }
 
+        // The page puts this prefix in the order code of its WhatsApp message
+        $prefix = strtoupper((string) ($s['order_code_prefix'] ?? ''));
+        $s['order_code_prefix'] = preg_match(OrderCode::PREFIX_RULE, $prefix) ? $prefix : 'A';
+        // …and the month and day of the café's time zone, not the phone's
+        $s['timezone'] = (string) config('app.timezone');
+
         // The default hero also has a WebP copy (img/hero-dog.webp) served through <picture>
         $s['hero_webp'] = $s['hero_image'] ? null : 'img/hero-dog.webp';
         $s['hero_image'] = $this->asset($s['hero_image']) ?? 'img/hero-dog.jpg';

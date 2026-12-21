@@ -241,7 +241,7 @@ class ManageSite extends Page
                 ->schema([
                     TextInput::make('order_code_prefix')
                         ->label('Prefijo del código de pedido')
-                        ->helperText('Cada pedido recibe un código corto como A-1220-7K: este prefijo, el mes y el día, y dos letras o números. De 1 a 3 letras o números.')
+                        ->helperText('Cada pedido recibe un código corto como A-1220-7K: este prefijo, el mes y el día, y dos letras o números (tres en los pedidos que mandan desde la página por WhatsApp). De 1 a 3 letras o números.')
                         ->required()
                         ->maxLength(3)
                         ->regex('/^[A-Za-z0-9]{1,3}$/')

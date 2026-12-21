@@ -4,6 +4,7 @@ namespace Tests\Browser;
 
 use App\Models\MenuItem;
 use App\Models\MenuItemVariant;
+use App\Support\WhatsAppOrder;
 use Facebook\WebDriver\WebDriverKeys;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Laravel\Dusk\Browser;
@@ -148,17 +149,60 @@ class CartTest extends DuskTestCase
             $this->assertSame('_blank', $opened[0]['target']);
             $this->assertSame('noopener', $opened[0]['features']);
 
-            $prefix = 'https://wa.me/523141234567?text=';
-            $this->assertStringStartsWith($prefix, $opened[0]['url']);
+            $message = $this->sentMessage($opened[0]['url']);
+            $code = $this->codeOf($message);
             $this->assertSame(
                 "Hola Arcana Brew ☕, quisiera hacer un pedido:\n\n"
                 ."• 2 x Americano · Vaso frío (\$60)\n"
                 ."• 5 x Cold brew latte natural · Botella fría (\$225)\n\n"
-                ."*Total: \$285*\n\n"
+                ."*Total: \$285*\n"
+                ."Código de pedido: {$code}\n\n"
                 ."Nombre: Ana López\n"
                 .'Notas: Sin azúcar & para llevar #2',
-                rawurldecode(substr($opened[0]['url'], strlen($prefix))),
+                $message,
             );
+        });
+    }
+
+    #[DataProvider('viewports')]
+    public function test_the_order_code_repeats_on_a_second_send_and_the_admin_reads_the_message_back(int $width, int $height): void
+    {
+        $this->browse(function (Browser $browser) use ($width, $height) {
+            $this->openHome($browser, $width, $height);
+            $this->press($browser, 'Americano', 'plus');
+            $this->press($browser, 'Cold brew latte natural', 'plus');
+            $this->press($browser, 'Cold brew latte natural', 'plus');
+
+            $browser->click('#open-cart')
+                ->type('#customer-name', 'Luis')
+                ->type('#customer-notes', "Sin hielo\nA las 11")
+                ->click('#send-order')
+                ->click('#send-order');
+
+            $opened = $browser->script('return window.__opened;')[0];
+            $this->assertCount(2, $opened);
+            $first = $this->sentMessage($opened[0]['url']);
+            $this->assertSame($first, $this->sentMessage($opened[1]['url']), 'same cart, same message and code');
+
+            // Prefix, today's month and day in the café's time zone, three characters
+            $code = $this->codeOf($first);
+            $this->assertSame('A-'.now('America/Mexico_City')->format('md'), substr($code, 0, 6));
+
+            // What «Pegar de WhatsApp» makes of it
+            $draft = WhatsAppOrder::draft($first);
+            $this->assertSame([], $draft['warnings']);
+            $this->assertSame([$code, 'Luis', "Sin hielo\nA las 11"], [$draft['code'], $draft['customer_name'], $draft['notes']]);
+            $this->assertSame(
+                [['Americano', 'Vaso frío', 1, '30.00'], ['Cold brew latte natural', 'Botella fría', 2, '45.00']],
+                array_map(fn ($l) => [$l['name'], $l['presentation'], $l['qty'], $l['unit_price']], $draft['lines']),
+            );
+
+            // A page opened again starts a new order code
+            $this->openHome($browser, $width, $height);
+            $this->press($browser, 'Americano', 'plus');
+            $browser->click('#open-cart')->click('#send-order');
+            $again = $browser->script('return window.__opened;')[0];
+            $this->assertNotSame($code, $this->codeOf($this->sentMessage($again[0]['url'])));
         });
     }
 
@@ -260,6 +304,24 @@ class CartTest extends DuskTestCase
             : sprintf('article[data-name="%s"] .variant [data-%s]', $product, $button);
         $browser->script(sprintf("document.querySelector('%s').scrollIntoView({block: 'center', behavior: 'instant'});", addslashes($selector)));
         $browser->click($selector);
+    }
+
+    /** The text of a wa.me link, after checking the number */
+    private function sentMessage(string $url): string
+    {
+        $prefix = 'https://wa.me/523141234567?text=';
+        $this->assertStringStartsWith($prefix, $url);
+
+        return rawurldecode(substr($url, strlen($prefix)));
+    }
+
+    /** "A-1221-7KM" from the message's «Código de pedido» line */
+    private function codeOf(string $message): string
+    {
+        $this->assertMatchesRegularExpression('/^Código de pedido: A-\d{4}-[2-9A-HJKMNP-Z]{3}$/mu', $message);
+        preg_match('/^Código de pedido: (\S+)$/mu', $message, $m);
+
+        return $m[1];
     }
 
     private function assertBar(Browser $browser, string $count, string $label, string $total): void

@@ -17,6 +17,11 @@ class ListOrders extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('pasteWhatsApp')
+                ->label('Pegar de WhatsApp')
+                ->icon(Heroicon::OutlinedClipboardDocumentList)
+                ->color('gray')
+                ->url(OrderResource::getUrl('create', ['action' => 'pasteWhatsApp'])),
             Action::make('new')
                 ->label('Nuevo pedido')
                 ->icon(Heroicon::OutlinedPlus)

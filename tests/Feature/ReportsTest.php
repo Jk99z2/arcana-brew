@@ -193,7 +193,7 @@ class ReportsTest extends TestCase
         $this->assertSame('2026-12-21 2026-12-21', $range(Reports::forPreset('desconocido')));
         $this->assertCount(Reports::MAX_DAYS, Reports::forPreset('rango', '2020-01-01', '2026-12-21')->byDay()['rows'], 'a very long range is cut');
 
-        $this->assertSame('1 al 21 dic 2026', Reports::forPreset('mes')->label());
+        $this->assertSame('1 al 21 dic. 2026', Reports::forPreset('mes')->label());
         $this->assertSame('2026-12-01-a-2026-12-21', Reports::forPreset('mes')->slug());
     }
 
@@ -245,7 +245,7 @@ class ReportsTest extends TestCase
             ->assertSee('$150')
             ->call('downloadCsv', 'dia')->assertFileDownloaded('arcana-por-dia-2026-12-20.csv');
 
-        $this->get('/admin/reportes?periodo=hoy')->assertOk()->assertSee('22 dic 2026');
+        $this->get('/admin/reportes?periodo=hoy')->assertOk()->assertSee('22 dic. 2026');
     }
 
     public function test_tablero_is_the_home_with_its_widgets(): void

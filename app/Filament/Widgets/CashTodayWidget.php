@@ -12,8 +12,6 @@ class CashTodayWidget extends Widget
 
     protected string $view = 'filament.widgets.report-table';
 
-    protected ?string $pollingInterval = '60s';
-
     protected function getViewData(): array
     {
         $table = Reports::forPreset('hoy')->byPartner();

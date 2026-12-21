@@ -70,12 +70,20 @@ Tiene seis pestañas. Al terminar, presiona **Guardar cambios** (o Ctrl+S). **Ve
 
 **Ventas**
 - **Niveles de margen**: con qué colores se ve el margen de cada presentación en la tabla del Menú. Menos del margen bajo, rojo; desde el margen bueno, verde; entre los dos, ámbar. Vienen como en la hoja de costos: 30 % y 50 %.
-- **Prefijo del código de pedido**: cada pedido recibe un código corto como `A-1220-7K` (prefijo, mes y día, y dos letras o números). De 1 a 3 letras o números; viene con `A`.
+- **Prefijo del código de pedido**: cada pedido recibe un código corto como `A-1220-7K` (prefijo, mes y día, y dos letras o números; los que mandan desde la página por WhatsApp traen tres, como `A-1220-7KM`). De 1 a 3 letras o números; viene con `A`.
 - Nada de esta pestaña aparece en la página pública.
 
 ## Pedidos
 
-Los pedidos se registran aquí, en el panel. La página pública no cambia: sigue mandando los pedidos por WhatsApp y ustedes los capturan.
+Los pedidos se registran aquí, en el panel. La página pública no cambia: sigue mandando los pedidos por WhatsApp, y ustedes los pegan en el panel con **Pegar de WhatsApp** o los capturan en la caja.
+
+**Pegar de WhatsApp**
+- En WhatsApp, mantén presionado el mensaje del pedido y cópialo. En **Pedidos** (o en **Nuevo pedido**) toca **Pegar de WhatsApp**, pégalo y toca **Armar pedido**.
+- La caja se llena sola: productos y presentaciones con el **precio de hoy** del menú, el nombre (si ya está en Clientes con ese nombre, queda elegido), las notas y **Cómo llegó: WhatsApp**. Lo que hubiera en la caja se reemplaza.
+- Arriba del pedido aparecen los **avisos** para revisar antes de guardar: un precio del mensaje distinto al de hoy, un producto que ya no está en el menú (no se agrega), un producto apagado, un mensaje que no dice la presentación, o un **código que ya se usó** (probablemente el mismo pedido pegado dos veces).
+- Revisa, cambia lo que haga falta y guarda con cualquiera de los tres botones, como en un pedido normal.
+- **Código de pedido**: la página agrega al mensaje una línea como «Código de pedido: A-1220-7KM». El pedido se guarda con ese código, así lo pueden buscar. Si el código ya era de otro pedido, se guarda con uno nuevo.
+- También lee mensajes viejos, de antes de las presentaciones y sin código («• 2 x Latte ($80)»), y mensajes copiados con la hora y el nombre de WhatsApp al inicio.
 
 **Nuevo pedido (la caja)**
 - A la izquierda está el menú: cada botón es una presentación con su precio (ej. «Botella fría $50»). Toca uno para agregarlo; tócalo otra vez para sumar uno más.
@@ -254,6 +262,8 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
   - `App\Support\OrderTotals` does all the money math in whole centavos (`line()`, `total()`, `cost()`, `format()`); use it for reports too.
   - `App\Support\OrderCode` makes codes like `A-1220-7K`: prefix (`order_code_prefix`, Sitio › Ventas), month and day, 2 characters from an alphabet without 0/O/1/I/L (3 after repeated clashes).
   - The caja (`Resources/Orders/Pages/RegisterOrder`, view `resources/views/filament/orders/register.blade.php`) is a custom Filament page: product buttons and cart are plain Livewire with inline CSS; customer, source and notes are a Filament form. Orders and customers are not recorded in the Historial.
+  - **Pegar de WhatsApp** (1.12.0): a header action on Nuevo pedido (`CreateOrder::applyPaste()`; the list's button opens `/admin/pedidos/nuevo?action=pasteWhatsApp`, Filament's default-action URL, which opens it on load). `App\Support\WhatsAppOrder::parse()` reads the message (bullet lines `qty x Product · Presentación ($line total)`, `*Total*`, `Código de pedido:`, `Nombre:`, `Notas:` to the end; strips WhatsApp's `[time] Sender:` copy prefix and direction marks; accepts messages from before 1.9.0 without presentación or code). `draft()` matches products by name (case and accents aside), the presentación by container/temperature words (or the first one on, with a warning), uses today's menu prices, matches one active customer by name, and returns warnings in Spanish (price differs, not in the menu, switched off, presentación missing or unknown, duplicate name, code already used, total differs). Nothing is saved until they press a save button; the code goes to `OrderBook::save()` as `data['code']` and is kept on a new order only when it's a valid code no other order has.
+  - **Order code from the page**: the cart script makes `prefix-MMDD-XXX` (3 characters from `OrderCode::ALPHABET`, `crypto.getRandomValues`, month and day in `app.timezone`) on the first send and keeps it in memory while the page is open, so sending the same cart twice repeats the code and the paste warns. `CafeSettings::resolve()` passes `order_code_prefix` (re-validated) and `timezone` to the view. No cookies, storage or server writes.
 - **Payments** (1.11.0, «Cobros y fiado»). `App\Support\Ledger` is the only writer of `payments`, `payment_allocations`, `orders.paid`, `customers.balance` and `customers.owing_since`.
   - `payments` (`App\Models\Payment`): `customer_id` (null for a counter sale), `order_id` (null for an abono to the account), `amount`, `method` (`efectivo`, `transferencia`), `reference`, `paid_at`, `received_by` (the logged-in user), and `voided_at` / `voided_by` / `void_reason`. Never edited or deleted; `Ledger::void()` annuls one. A cobro for an order of a customer gets that `customer_id`; `OrderBook::save()` refuses to change the customer of an order that has cobros.
   - `payment_allocations` (`App\Models\PaymentAllocation`): how each cobro is spread over orders. Derived data: `Ledger::rebalanceCustomer()` rewrites all of a customer's allocations in centavos whenever an order's `total`, `status` or `customer_id` changes (`Order::saved` event) or a cobro is recorded or annulled. Order: a cobro goes first to its own order, then what's left of every cobro (oldest `paid_at` first) goes to delivered orders oldest first, then to open ones; cancelled orders take nothing; leftovers are money in the customer's favor. A counter sale only takes its own cobros, which can't exceed what's left of it.
@@ -309,7 +319,7 @@ Placeholder social links (`https://instagram.com/`, `https://tiktok.com/@`) are 
 docker compose exec -u www-data -e HOME=/tmp app php artisan test
 ```
 
-Feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu`, the migration of older menus, and `OrdersTest`: the caja, price and cost copies, editing, statuses and cancelling, codes, the "Hoy" tab in local time, money math and customers). They run in a few seconds against an in-memory SQLite database, never MySQL:
+Feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu`, the migration of older menus, `OrdersTest`: the caja, price and cost copies, editing, statuses and cancelling, codes, the "Hoy" tab in local time, money math and customers, `PaymentsTest`, and `WhatsAppPasteTest`: reading pasted messages, the draft and its warnings, the code kept or replaced, and the paste action). They run in a few seconds against an in-memory SQLite database, never MySQL:
 
 - `phpunit.xml` forces every test variable with both `<server force="true">` and `<env force="true">`. The container's real `DB_CONNECTION=mysql` lives in `$_SERVER`, which Laravel reads first; with `<env>` alone the tests would run against the live database and `RefreshDatabase` would wipe it.
 - `tests/TestCase.php` checks the configuration Laravel actually booted with, before any trait touches the database, and stops the run unless it's `testing` + `sqlite :memory:`.
@@ -332,7 +342,7 @@ Call PHPUnit directly for this run: `php artisan test` always adds `--configurat
 
 ### Browser tests (Laravel Dusk)
 
-14 tests in `tests/Browser/CartTest.php`: the public cart flow (+ and −, cart bar count and total, the order drawer, line subtotals, one line per presentación, the WhatsApp link and message, sold-out products), each at 375 px and 1280 px wide, checking that nothing overflows horizontally. They're not part of `php artisan test`.
+16 tests in `tests/Browser/CartTest.php`: the public cart flow (+ and −, cart bar count and total, the order drawer, line subtotals, one line per presentación, the WhatsApp link and message with its order code, the message read back by «Pegar de WhatsApp», sold-out products), each at 375 px and 1280 px wide, checking that nothing overflows horizontally. They're not part of `php artisan test`.
 
 ```bash
 docker compose --profile dusk up -d --wait                                   # app-dusk + selenium, until ready

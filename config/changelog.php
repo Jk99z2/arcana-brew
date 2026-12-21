@@ -5,6 +5,17 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.12.0',
+        'date'    => '2026-12-21',
+        'title'   => 'Pegar de WhatsApp',
+        'items'   => [
+            'Nuevo botón «Pegar de WhatsApp» en Pedidos: pegas el mensaje de un pedido y la caja se llena con sus productos, el nombre y las notas, a los precios de hoy. Lo revisas y lo guardas como siempre.',
+            'Antes de guardar, la caja avisa si un precio del mensaje no es el de hoy, si un producto ya no está en el menú o está apagado, o si el mensaje no dice la presentación.',
+            'Los pedidos que mandan desde la página traen un código (ej. A-1221-7KM). El pedido pegado se guarda con ese código, y si alguien pega el mismo mensaje dos veces, la caja lo avisa.',
+            'Si el cliente ya está en Clientes con el mismo nombre, queda elegido solo.',
+        ],
+    ],
+    [
         'version' => '1.11.0',
         'date'    => '2026-12-21',
         'title'   => 'Cobros y fiado',

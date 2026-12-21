@@ -41,6 +41,26 @@
                     @endif
                 </x-slot>
 
+                @if ($pastedCode || $pasteWarnings)
+                    <div class="arcana-caja__paste" role="status">
+                        <div class="arcana-caja__paste-head">
+                            <strong>Desde WhatsApp{{ $pastedCode ? ' · '.$pastedCode : '' }}</strong>
+                            @if ($pasteWarnings)
+                                <button type="button" wire:click="$set('pasteWarnings', [])">Ocultar avisos</button>
+                            @endif
+                        </div>
+                        @if ($pasteWarnings)
+                            <ul>
+                                @foreach ($pasteWarnings as $warning)
+                                    <li>{{ $warning }}</li>
+                                @endforeach
+                            </ul>
+                        @else
+                            <p class="arcana-caja__muted">Revisa el pedido y guárdalo.</p>
+                        @endif
+                    </div>
+                @endif
+
                 @error('lines') <p class="arcana-caja__error">{{ $message }}</p> @enderror
 
                 @forelse ($lines as $key => $line)
@@ -148,6 +168,12 @@
         .arcana-caja__hint { margin-top: .5rem; }
         .arcana-caja__error { color: #b91c1c; font-size: .875rem; margin: .35rem 0; }
         .arcana-caja__actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
+        .arcana-caja__paste { margin-bottom: .75rem; padding: .7rem .85rem; border-radius: .6rem; border: 1px solid #fcd34d; background: #fffbeb; color: #78350f; font-size: .875rem; }
+        .arcana-caja__paste-head { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; }
+        .arcana-caja__paste-head button { text-decoration: underline; cursor: pointer; font-size: .8rem; }
+        .arcana-caja__paste ul { margin: .4rem 0 0; padding-left: 1.1rem; list-style: disc; }
+        .arcana-caja__paste li + li { margin-top: .25rem; }
+        .dark .arcana-caja__paste { background: rgba(251, 191, 36, .1); border-color: rgba(251, 191, 36, .4); color: #fde68a; }
         .dark .arcana-caja__add { background: rgba(62, 116, 74, .25); border-color: #3E744A; color: #EEF5EF; }
         .dark .arcana-caja__add:hover { background: rgba(62, 116, 74, .4); }
         .dark .arcana-caja__line { border-color: rgb(55 65 81); }

@@ -194,7 +194,18 @@
 @push('scripts')
 <script>
 (() => {
-    const cfg = @json(['whatsapp' => $cafe['whatsapp'], 'name' => $cafe['name'], 'currency' => $cafe['currency']]);
+    @php
+        // @json splits its argument at commas, so the array is built here
+        $cartConfig = [
+            'whatsapp' => $cafe['whatsapp'],
+            'name'     => $cafe['name'],
+            'currency' => $cafe['currency'],
+            'prefix'   => $cafe['order_code_prefix'],
+            'timezone' => $cafe['timezone'],
+            'alphabet' => \App\Support\OrderCode::ALPHABET,
+        ];
+    @endphp
+    const cfg = @json($cartConfig);
 
     const money = n => cfg.currency + Number(n).toLocaleString('es-MX');
     const cart = new Map(); // presentación id -> { id, name, price, qty }
@@ -293,9 +304,29 @@
     drawer.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', closeDrawer));
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !drawer.hidden) closeDrawer(); });
 
+    // Order code (A-1221-7KM) for «Pegar de WhatsApp» in the admin: made here, kept only in
+    // memory while the page is open, so sending the same order twice repeats the code and the
+    // admin warns about it. Nothing is stored in the browser and nothing goes to the server.
+    let orderCode = null;
+    function makeOrderCode() {
+        let md;
+        try {
+            const parts = new Intl.DateTimeFormat('en-US', { timeZone: cfg.timezone, month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+            md = parts.find(p => p.type === 'month').value + parts.find(p => p.type === 'day').value;
+        } catch (e) {
+            const d = new Date();
+            md = String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+        }
+        const bytes = new Uint32Array(3);
+        crypto.getRandomValues(bytes);
+        const tail = [...bytes].map(b => cfg.alphabet[b % cfg.alphabet.length]).join('');
+        return `${cfg.prefix}-${md}-${tail}`;
+    }
+
     // Build WhatsApp message and open it
     sendBtn.addEventListener('click', () => {
         if (cart.size === 0) return;
+        orderCode ??= makeOrderCode();
 
         let total = 0;
         const lines = [];
@@ -304,7 +335,7 @@
             lines.push(`• ${i.qty} x ${i.name} (${money(i.qty * i.price)})`);
         });
 
-        let msg = `Hola ${cfg.name} ☕, quisiera hacer un pedido:\n\n${lines.join('\n')}\n\n*Total: ${money(total)}*`;
+        let msg = `Hola ${cfg.name} ☕, quisiera hacer un pedido:\n\n${lines.join('\n')}\n\n*Total: ${money(total)}*\nCódigo de pedido: ${orderCode}`;
 
         const name = nameInput.value.trim();
         const notes = notesInput.value.trim();

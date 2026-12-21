@@ -5,6 +5,17 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.14.0',
+        'date'    => '2026-12-21',
+        'title'   => 'Visitas a la página',
+        'items'   => [
+            'El Tablero muestra cuántas personas abrieron el menú hoy, en la semana y en el mes, y cuántos pedidos por WhatsApp llegaron en la semana comparados con las visitas.',
+            'En Reportes hay una tabla nueva, Visitas a la página: visitas, vistas y pedidos por WhatsApp de cada día, con su CSV.',
+            'Una visita es una persona en un día, aunque abra la página varias veces. No cuentan los robots ni quien abrió el panel en ese teléfono o computadora.',
+            'No se guarda quién visitó (ni IP ni cookies), solo los totales de cada día. Se cuenta desde esta versión.',
+        ],
+    ],
+    [
         'version' => '1.13.0',
         'date'    => '2026-12-21',
         'title'   => 'Tablero y reportes',

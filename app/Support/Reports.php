@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Tablero y Reportes: sales and cobros for a range of days (app time zone, America/Mexico_City).
@@ -22,6 +23,9 @@ use Illuminate\Support\Collection;
  * ['key', 'title', 'columns' => [key => [label, type]], 'rows' => [...], 'total' => row|null]
  * with raw values, so the page, the widgets and the CSV read the same figures.
  * Types: text, date, int, money (centavos), pct (0.55 = 55 %, null = no figure).
+ *
+ * Visitas come from visit_days (App\Support\VisitCounter): one visita = one browser in one day.
+ * They are compared with the WhatsApp orders recorded that day (orders.created_at, not cancelled).
  */
 class Reports
 {
@@ -41,6 +45,7 @@ class Reports
         'presentacion' => 'Por presentación',
         'socio' => 'Por socio',
         'pago' => 'Por forma de pago',
+        'visitas' => 'Visitas a la página',
     ];
 
     /** A custom range longer than this is cut (the Por día table lists every day) */
@@ -197,6 +202,7 @@ class Reports
             'presentacion' => $this->byPresentation(),
             'socio' => $this->byPartner(),
             'pago' => $this->byMethod(),
+            'visitas' => $this->byVisits(),
             default => throw new \InvalidArgumentException("Reporte desconocido: {$key}"),
         };
     }
@@ -339,6 +345,66 @@ class Reports
             'amount' => ['Monto', 'money'],
             'share' => ['% del total', 'pct'],
         ], $rows, ['method' => 'Total'] + $this->sumRow($rows, ['count', 'amount']), share: true, shareOf: 'amount');
+    }
+
+    /**
+     * Visitas to the menu page and WhatsApp orders of the range.
+     *
+     * @return array{visitors:int,views:int,whatsapp:int,rate:?float}
+     */
+    public function visitSummary(): array
+    {
+        $total = $this->byVisits()['total'];
+
+        return [
+            'visitors' => $total['visitors'] ?? 0,
+            'views' => $total['views'] ?? 0,
+            'whatsapp' => $total['whatsapp'] ?? 0,
+            'rate' => $total['rate'] ?? null,
+        ];
+    }
+
+    /** Every day of the range (up to today): visitas, page views and WhatsApp orders recorded */
+    public function byVisits(): array
+    {
+        $days = [];
+        $last = $this->until->min(CarbonImmutable::now()->endOfDay());
+        for ($d = $this->from; $d <= $last; $d = $d->addDay()) {
+            $days[$d->toDateString()] = ['date' => $d->toDateString(), 'visitors' => 0, 'views' => 0, 'whatsapp' => 0];
+        }
+
+        $counted = DB::table('visit_days')
+            ->whereBetween('day', [$this->from->toDateString(), $this->until->toDateString()])
+            ->get(['day', 'visitors', 'views']);
+        foreach ($counted as $row) {
+            $day = substr((string) $row->day, 0, 10);
+            $days[$day] ??= ['date' => $day, 'visitors' => 0, 'views' => 0, 'whatsapp' => 0];
+            $days[$day]['visitors'] = (int) $row->visitors;
+            $days[$day]['views'] = (int) $row->views;
+        }
+
+        $orders = Order::where('source', 'whatsapp')
+            ->where('status', '!=', 'cancelado')
+            ->whereBetween('created_at', [$this->from, $this->until])
+            ->pluck('created_at');
+        foreach ($orders as $createdAt) {
+            $day = $createdAt->toDateString();
+            $days[$day] ??= ['date' => $day, 'visitors' => 0, 'views' => 0, 'whatsapp' => 0];
+            $days[$day]['whatsapp']++;
+        }
+        ksort($days);
+
+        $rows = array_map(fn ($r) => $r + ['rate' => self::pct($r['whatsapp'], $r['visitors'])], array_values($days));
+        $total = ['date' => 'Total'] + $this->sumRow($rows, ['visitors', 'views', 'whatsapp']);
+        $total['rate'] = self::pct($total['whatsapp'], $total['visitors']);
+
+        return $this->make('visitas', [
+            'date' => ['Fecha', 'date'],
+            'visitors' => ['Visitas', 'int'],
+            'views' => ['Vistas de la página', 'int'],
+            'whatsapp' => ['Pedidos por WhatsApp', 'int'],
+            'rate' => ['Pedidos / visitas', 'pct'],
+        ], $rows, $total);
     }
 
     /** Groups order lines by $keyOf, biggest sales first (then most units, then name) */

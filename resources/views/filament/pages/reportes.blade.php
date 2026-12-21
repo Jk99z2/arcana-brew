@@ -27,6 +27,11 @@
             <strong @class(['is-owed' => $owed['amount'] > 0])>{{ \App\Support\Reports::display($owed['amount'], 'money') }}</strong>
             <small>{{ $owed['orders'] === 1 ? '1 pedido entregado' : $owed['orders'].' pedidos entregados' }} sin pagar</small>
         </div>
+        <div class="arcana-kpi">
+            <span>Visitas a la página</span>
+            <strong>{{ \App\Support\Reports::display($visits['visitors'], 'int') }}</strong>
+            <small>{{ $visits['whatsapp'] === 1 ? '1 pedido' : $visits['whatsapp'].' pedidos' }} por WhatsApp{{ $visits['rate'] !== null ? ' · '.\App\Support\Reports::display($visits['rate'], 'pct') : '' }}</small>
+        </div>
     </div>
 
     @if ($summary['missing_cost'] > 0)

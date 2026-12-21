@@ -8,7 +8,7 @@ use Filament\Widgets\Widget;
 /** Tablero: money each partner received today, cash and transfers (who has the cash) */
 class CashTodayWidget extends Widget
 {
-    protected static ?int $sort = 2;
+    protected static ?int $sort = 3;
 
     protected string $view = 'filament.widgets.report-table';
 

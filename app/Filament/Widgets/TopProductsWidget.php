@@ -10,7 +10,7 @@ class TopProductsWidget extends Widget
 {
     public const LIMIT = 5;
 
-    protected static ?int $sort = 3;
+    protected static ?int $sort = 4;
 
     protected string $view = 'filament.widgets.report-table';
 

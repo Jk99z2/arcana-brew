@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Http\Middleware\CanonicalHost;
+use App\Support\VisitCounter;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
@@ -43,5 +45,13 @@ class ArcanaServiceProvider extends ServiceProvider
             URL::forceScheme(parse_url($root, PHP_URL_SCHEME) === 'http' ? 'http' : 'https');
             $this->app->make(Kernel::class)->pushMiddleware(CanonicalHost::class);
         }
+
+        // Visitas: yesterday's visitor hashes are deleted after midnight even on a day without
+        // visits (the first visit of a day also does it). Runs from the schedule:run cron.
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
+            $schedule->call(fn () => VisitCounter::forgetBefore(now()->toDateString()))
+                ->dailyAt('00:10')
+                ->name('arcana:olvidar-visitantes');
+        });
     }
 }

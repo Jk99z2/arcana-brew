@@ -84,7 +84,9 @@ Los pedidos se registran aquí, en el panel. La página pública no cambia: sigu
 - **Ventas en termo**: agrega la bebida en botella (o en vaso si no tiene botella, como lattes, americanos y café con leche) y cambia el precio al del termo.
 - **Mostrar apagados**: enseña también los productos y presentaciones apagados (por ejemplo, para vender algo que no está en la página).
 - **Cliente**: búscalo en la lista o crea uno ahí mismo con **+**. Sin cliente es una venta de mostrador; puedes escribir solo un nombre. **Cómo llegó**: En persona o WhatsApp. **Notas**: lo que haga falta (sin azúcar, hora de entrega…).
-- **Guardar · ya se entregó**: para la venta de mostrador; queda entregado en ese momento. **Guardar · por entregar**: queda como Nuevo para prepararlo y entregarlo después. En los dos casos la caja queda vacía para el siguiente pedido.
+- **Si ya pagó**: elige **Efectivo** o **Transferencia** (con referencia opcional). Solo se usa con el botón **Entregado y pagado**.
+- **Entregado y pagado**: la venta de mostrador; queda entregada y cobrada en ese momento, a tu nombre. **Entregado, paga después**: queda entregado y pendiente de pago (fiado). **Por entregar**: queda como Nuevo para prepararlo y entregarlo después. En los tres casos la caja queda vacía para el siguiente pedido.
+- Al elegir un cliente, abajo dice cuánto debe (o cuánto tiene a favor) y avisa si con este pedido pasa su límite de fiado. El aviso no impide guardar.
 
 **Estados**
 
@@ -95,21 +97,46 @@ Los pedidos se registran aquí, en el panel. La página pública no cambia: sigu
 | **Entregado** | Ya lo recibió el cliente. Cuenta como venta |
 | **Cancelado** | No se entregó o se registró por error. Lleva motivo y no cuenta como venta |
 
-- En la tabla, cada pedido tiene sus botones: **Listo**, **Entregado** y **Cancelar** (pide el motivo). Para entregar varios a la vez, márcalos y usa **Marcar entregados**.
-- **Pestañas**: **Hoy** (registrados hoy), **Por entregar** (Nuevo y Listo; el número junto a Pedidos en el menú lateral también los cuenta), **Todos** y **Cancelados**. Arriba puedes buscar por código o cliente y filtrar por cliente o por cómo llegó.
+- En la tabla, cada pedido tiene sus botones: **Listo**, **Entregado**, **Entregado y pagado**, **Cobrar** (los entregados que deben algo) y **Cancelar** (pide el motivo). Para entregar varios a la vez, márcalos y usa **Marcar entregados**; para cobrar varios, **Cobrar seleccionados**.
+- **Pestañas**: **Hoy** (registrados hoy), **Por entregar** (Nuevo y Listo; el número junto a Pedidos en el menú lateral también los cuenta), **Por cobrar** (entregados que no están pagados completos), **Todos** y **Cancelados**. Arriba puedes buscar por código o cliente y filtrar por cliente o por cómo llegó.
 - Haz clic en un pedido para verlo completo: productos, precios, quién lo registró, cuándo se entregó o por qué se canceló.
 - **Editar**: solo mientras está Nuevo o Listo. Un pedido entregado o cancelado ya no cambia; si tiene un error, cancélalo con el motivo y registra uno nuevo.
 - **Los pedidos no se borran**: se cancelan, así las ventas no cambian sin dejar rastro.
 - Cada renglón guarda el precio y el costo del momento: si mañana cambias un precio o un costo en el Menú, los pedidos de hoy no cambian. Borrar un producto del Menú tampoco borra sus ventas.
-- Los cobros (pagado, pendiente, fiado) llegan en una versión siguiente.
+
+**Pago**
+
+| Pago | Significa |
+| --- | --- |
+| **Pagado** | Ya se cobró completo |
+| **Parcial** | Se cobró una parte; dice cuánto falta |
+| **Pendiente** | No se ha cobrado nada (en rojo si ya se entregó) |
+
+- El pago va aparte del estado: un pedido puede estar entregado y pendiente (fiado), o pagado por adelantado y todavía por entregar.
+- **Cobrar** registra todo o una parte de lo que falta: monto, fecha, **Efectivo** o **Transferencia** y referencia opcional. Queda a nombre de quien tiene la sesión. Si el pedido tiene cliente y paga de más, lo que sobra queda a su favor. Sin cliente, el cobro no puede pasar de lo que falta.
+- Al ver un pedido, la sección **Cobros** dice con qué se pagó, cuándo y quién lo recibió.
+- Si cancelas un pedido que ya tenía cobros, lo cobrado queda a favor del cliente y paga sus otros pedidos. Si no tiene cliente y devolviste el dinero, anula el cobro en **Cobros**.
+- Mientras un pedido tenga cobros, no se le puede cambiar el cliente.
+- Los pedidos entregados antes de la versión 1.11.0 aparecen como **Pendiente**: si ya se cobraron, márcalos en la pestaña **Por cobrar** y usa **Cobrar seleccionados**.
 
 ## Clientes
 
 - **Nombre**, **Área u oficina**, **Teléfono o WhatsApp** y **Notas**. Se crean aquí o desde la caja.
-- La tabla muestra cuántos pedidos entregados tiene cada uno, cuánto ha comprado y cuándo pidió por última vez.
-- Al editar un cliente, abajo están sus pedidos.
+- **Límite de fiado** (opcional): cuando un pedido lo pasa, la caja avisa. No bloquea: ustedes deciden.
+- La tabla muestra el **saldo** de cada uno («Debe $120» en rojo, con la fecha desde que debe, o «$30 a favor»), cuántos pedidos entregados tiene, cuánto ha comprado y cuándo pidió por última vez.
+- **Por cobrar**: pestaña con los clientes que deben, del que debe desde hace más tiempo al más reciente, y el total abajo. El número junto a Clientes en el menú lateral cuenta cuántos deben. Útil para cobrar en la quincena.
+- **Registrar abono** (botón en la tabla y al editar un cliente): un pago a su cuenta. Paga sus pedidos del más viejo al más nuevo y, si sobra, queda a su favor para su siguiente pedido.
+- Al editar un cliente, arriba dice su saldo y abajo están sus pedidos (con su pago) y sus cobros.
 - **Activo**: apágalo cuando alguien ya no pida (por ejemplo, cambió de oficina). Ya no sale en la caja y sus pedidos se quedan.
-- Un cliente con pedidos no se puede borrar, solo apagar. Si le cambias el nombre, sus pedidos anteriores conservan el nombre con el que se registraron.
+- Un cliente con pedidos o cobros no se puede borrar, solo apagar. Si le cambias el nombre, sus pedidos anteriores conservan el nombre con el que se registraron.
+
+## Cobros
+
+- Todos los pagos: fecha, quién pagó (cliente, o el pedido si fue venta de mostrador), monto, forma de pago, quién lo recibió y a qué pedidos se aplicó. Abajo está el total de lo que se ve.
+- **Filtros**: fechas (desde, hasta), **Recibió** (cada socio), **Forma de pago** y **Estado** (vigentes o anulados). Sirve para cuadrar quién tiene el efectivo.
+- **Registrar abono**: arriba a la derecha, elige el cliente y el monto.
+- **Anular**: para un cobro registrado por error o un dinero devuelto. Pide motivo. El cobro no se borra: queda como anulado y sus pedidos vuelven a quedar por cobrar.
+- Los cobros no entran al Historial: cada uno guarda quién lo recibió y, si se anuló, quién y por qué.
 
 ## Menú
 
@@ -204,7 +231,8 @@ docker compose exec app php artisan view:clear
 Public page  GET /  → MenuController → CafeSettings::all() → home.blade.php
 Admin        /admin → Filament panel (AdminPanelProvider)
                Pedidos    Resources/Orders      → OrderBook::save() (caja) → orders + order_items
-               Clientes   Resources/Customers   → Customer
+               Clientes   Resources/Customers   → Customer (balance), Registrar abono → Ledger
+               Cobros     Resources/Payments    → Ledger::record() / void() → payments + payment_allocations
                Sitio      Pages/ManageSite      → CafeSettings::save()  ─┐
                Menú       Resources/MenuItems   → MenuItem + MenuItemVariant events ─┼→ History (revisions table)
                Recetas    Resources/Recipes     → Recipe (files on the private "local" disk)
@@ -226,6 +254,13 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
   - `App\Support\OrderTotals` does all the money math in whole centavos (`line()`, `total()`, `cost()`, `format()`); use it for reports too.
   - `App\Support\OrderCode` makes codes like `A-1220-7K`: prefix (`order_code_prefix`, Sitio › Ventas), month and day, 2 characters from an alphabet without 0/O/1/I/L (3 after repeated clashes).
   - The caja (`Resources/Orders/Pages/RegisterOrder`, view `resources/views/filament/orders/register.blade.php`) is a custom Filament page: product buttons and cart are plain Livewire with inline CSS; customer, source and notes are a Filament form. Orders and customers are not recorded in the Historial.
+- **Payments** (1.11.0, «Cobros y fiado»). `App\Support\Ledger` is the only writer of `payments`, `payment_allocations`, `orders.paid`, `customers.balance` and `customers.owing_since`.
+  - `payments` (`App\Models\Payment`): `customer_id` (null for a counter sale), `order_id` (null for an abono to the account), `amount`, `method` (`efectivo`, `transferencia`), `reference`, `paid_at`, `received_by` (the logged-in user), and `voided_at` / `voided_by` / `void_reason`. Never edited or deleted; `Ledger::void()` annuls one. A cobro for an order of a customer gets that `customer_id`; `OrderBook::save()` refuses to change the customer of an order that has cobros.
+  - `payment_allocations` (`App\Models\PaymentAllocation`): how each cobro is spread over orders. Derived data: `Ledger::rebalanceCustomer()` rewrites all of a customer's allocations in centavos whenever an order's `total`, `status` or `customer_id` changes (`Order::saved` event) or a cobro is recorded or annulled. Order: a cobro goes first to its own order, then what's left of every cobro (oldest `paid_at` first) goes to delivered orders oldest first, then to open ones; cancelled orders take nothing; leftovers are money in the customer's favor. A counter sale only takes its own cobros, which can't exceed what's left of it.
+  - `orders.paid` = sum of its allocations; `Order::paymentStatus()` is `pagado`, `parcial`, `pendiente` (or null when cancelled); `Order::toCollect()` = delivered with `paid < total`. `customers.balance` = owed on delivered orders minus leftover credit (> 0 debe, < 0 a favor); `owing_since` = `delivered_at` of the oldest unpaid one.
+  - `customers.credit_limit` is optional: `Ledger::limitWarning()` compares it with balance + unpaid open orders + the order being taken and only warns.
+  - `Ledger::deliverAndPay()` («Entregado y pagado»), `payRemaining()`, `record()` (validates amount > 0 with 2 decimals, method, no future date) and `exposure()`.
+  - `php artisan arcana:recalcular-saldos` rebuilds every allocation, `orders.paid` and balance from the cobros (a check after a restore; the panel keeps them current on its own). The migration `2026_12_21_000000` starts existing customers with what they had delivered as owed, since there were no cobros before 1.11.0.
 - **Time zone**: the skeleton's `config/app.php` fixes `UTC`. `App\Providers\ArcanaServiceProvider` sets `app.timezone` and PHP's default zone from `config('cafe.timezone')` (`APP_TIMEZONE`, default `America/Mexico_City`), so "Hoy", order codes and `delivered_at` use local time. Timestamps written before 1.10.0 (Historial, settings) were stored in UTC and now display 6 hours later than they happened.
 - **History** (`App\Support\History`, `revisions` table): records `{field: [old, new]}` for every settings save and product or presentación create/update/delete (subjects `sitio`, `producto`, `presentacion`; sort-only updates are skipped). A product delete also stores its presentaciones (`variants`), so undo brings them back. `undo()` applies the old side and records itself as `restored`. Keeps the newest 300 revisions. Revisions from before 1.9.0 may hold a product `price`: it's shown but no longer undone.
 - **Uploads** go to the `public` disk under `cafe/`. A file is deleted only when neither the live site nor any kept revision references it, so undoing a photo change brings the photo back.
@@ -235,7 +270,7 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
 
 ## Changing code
 
-Not bind-mounted, so they need a rebuild: `app/Console/Commands` (1.9.0), `app/Providers/ArcanaServiceProvider.php` (1.10.0) and the migrations.
+Not bind-mounted, so they need a rebuild: `app/Console/Commands` (1.9.0, `arcana:recalcular-saldos` in 1.11.0), `app/Providers/ArcanaServiceProvider.php` (1.10.0) and the migrations.
 
 Bind-mounted, so edits show on refresh: `tests/`, `phpunit.xml`, `phpunit.mysql.xml`, `phpunit.dusk.xml`, `resources/views`, `routes/web.php`, `config/cafe.php`, `config/changelog.php`, `lang/`, `public/img/`, `app/Filament`, `app/Models`, `app/Support`, `app/Providers/Filament`, and the two controllers.
 

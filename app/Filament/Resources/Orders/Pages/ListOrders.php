@@ -34,6 +34,10 @@ class ListOrders extends ListRecords
                 ->modifyQueryUsing(fn (Builder $query) => $query->open())
                 ->badge(fn () => Order::open()->count() ?: null)
                 ->badgeColor('warning'),
+            'por_cobrar' => Tab::make('Por cobrar')
+                ->modifyQueryUsing(fn (Builder $query) => $query->toCollect())
+                ->badge(fn () => Order::toCollect()->count() ?: null)
+                ->badgeColor('danger'),
             'todos' => Tab::make('Todos'),
             'cancelados' => Tab::make('Cancelados')
                 ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'cancelado')),

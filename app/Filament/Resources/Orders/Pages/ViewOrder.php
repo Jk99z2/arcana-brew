@@ -22,6 +22,8 @@ class ViewOrder extends ViewRecord
         return [
             OrderResource::readyAction(),
             OrderResource::deliverAction(),
+            OrderResource::deliverPaidAction(),
+            OrderResource::chargeAction(),
             Action::make('edit')
                 ->label('Editar')
                 ->icon(Heroicon::OutlinedPencilSquare)

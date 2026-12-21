@@ -5,6 +5,21 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.11.0',
+        'date'    => '2026-12-21',
+        'title'   => 'Cobros y fiado',
+        'items'   => [
+            'Cada pedido dice si está Pagado, Parcial o Pendiente. El pago va aparte del estado: un pedido puede estar entregado y pendiente de pago.',
+            'Botón «Entregado y pagado» en la tabla de pedidos y en la caja: entrega y cobra en un paso, en efectivo o por transferencia (con referencia opcional).',
+            '«Cobrar» registra todo o una parte de lo que falta. Cada cobro guarda quién lo recibió (quien tiene la sesión) y cuándo.',
+            'Fiado: cada cliente tiene su saldo. «Registrar abono» (en Clientes o en Cobros) paga sus pedidos del más viejo al más nuevo; si sobra, queda a su favor.',
+            'Límite de fiado opcional por cliente: la caja avisa cuando un pedido lo pasa, pero lo deja guardar.',
+            'Pestañas «Por cobrar» en Pedidos y en Clientes (quién debe, cuánto y desde cuándo), y «Cobrar seleccionados» para cobrar varios pedidos a la vez.',
+            'Nueva sección Cobros: todos los pagos con filtros por fecha, por quien recibió y por forma de pago, con el total. Un cobro equivocado se anula con motivo; no se borra.',
+            'Los pedidos entregados antes de esta versión aparecen como Pendiente: si ya se cobraron, márcalos con «Cobrar seleccionados».',
+        ],
+    ],
+    [
         'version' => '1.10.1',
         'date'    => '2026-12-20',
         'title'   => 'Listo para publicarse',

@@ -18,6 +18,7 @@ Single-page café menu with WhatsApp ordering.
 - `app/Support/ImageOptimizer.php`: resizes uploads and converts them to WebP (GD + EXIF in the Dockerfile; menu 800 px, hero 1600 px, logo 600 px)
 - `config/changelog.php`: Novedades; the first entry is the app version. Add an entry when a release changes something visible.
 - `app/Models/MenuItem.php`: menu items; model events record history
+- `app/Support/Ledger.php`: Cobros y fiado (payments, allocations, `orders.paid`, customer balance); the only writer of those. `OrderTotals` does the centavos math. Payments and orders are not in the Historial.
 - `database/migrations/`: `settings`, `menu_items` and `revisions` tables (run on container start by `docker/entrypoint.sh`)
 - `lang/es/validation.php`: Spanish validation messages
 - `app/Http/Controllers/SeoController.php`, `app/Support/StructuredData.php`: robots.txt, sitemaps, llms.txt, manifest, JSON-LD. `PageController` + `resources/legal/*.md`: legal pages (text editable in Sitio → Legal)

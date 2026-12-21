@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\Ledger;
 use App\Support\OrderCode;
+use App\Support\OrderTotals;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,7 +14,8 @@ use LogicException;
 /**
  * Pedido, recorded in the admin. Status: nuevo → listo → entregado, or cancelado (with a reason).
  * Orders are never deleted. A sale counts on the day it was delivered (delivered_at).
- * Payments come in a later version.
+ * Payment is separate from the status: paid is the sum of its allocations (App\Support\Ledger),
+ * and paymentStatus() says Pagado, Parcial or Pendiente.
  */
 class Order extends Model
 {
@@ -25,14 +28,17 @@ class Order extends Model
 
     public const SOURCES = ['panel' => 'En persona', 'whatsapp' => 'WhatsApp'];
 
+    public const PAYMENT_STATUSES = ['pagado' => 'Pagado', 'parcial' => 'Parcial', 'pendiente' => 'Pendiente'];
+
     protected $fillable = ['code', 'customer_id', 'customer_name', 'source', 'status', 'total', 'notes', 'created_by'];
 
-    protected $attributes = ['status' => 'nuevo', 'source' => 'panel', 'total' => 0];
+    protected $attributes = ['status' => 'nuevo', 'source' => 'panel', 'total' => 0, 'paid' => 0];
 
     protected function casts(): array
     {
         return [
             'total' => 'decimal:2',
+            'paid' => 'decimal:2',
             'delivered_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
@@ -46,6 +52,16 @@ class Order extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(PaymentAllocation::class);
     }
 
     public function creator(): BelongsTo
@@ -69,6 +85,12 @@ class Order extends Model
         $query->where('status', 'entregado');
     }
 
+    /** Delivered and not fully paid: what the partners still have to collect */
+    public function scopeToCollect(Builder $query): void
+    {
+        $query->where('status', 'entregado')->whereColumn('paid', '<', 'total');
+    }
+
     public function scopeOpen(Builder $query): void
     {
         $query->whereIn('status', self::OPEN);
@@ -78,6 +100,53 @@ class Order extends Model
     public function scopeToday(Builder $query): void
     {
         $query->whereBetween('created_at', [now()->startOfDay(), now()->endOfDay()]);
+    }
+
+    /** Still to pay, as a decimal string ("0.00" when paid or cancelled) */
+    public function remaining(): string
+    {
+        if ($this->status === 'cancelado') {
+            return '0.00';
+        }
+
+        return OrderTotals::money(max(0, OrderTotals::cents($this->total) - OrderTotals::cents($this->paid)));
+    }
+
+    /** pagado | parcial | pendiente, or null for a cancelled order */
+    public function paymentStatus(): ?string
+    {
+        if ($this->status === 'cancelado') {
+            return null;
+        }
+        $paid = OrderTotals::cents($this->paid);
+
+        return match (true) {
+            $paid >= OrderTotals::cents($this->total) => 'pagado',
+            $paid > 0 => 'parcial',
+            default => 'pendiente',
+        };
+    }
+
+    /** Badge color: an unpaid delivered order is the one to collect */
+    public function paymentColor(): string
+    {
+        return match ($this->paymentStatus()) {
+            'pagado' => 'success',
+            'parcial' => 'warning',
+            'pendiente' => $this->status === 'entregado' ? 'danger' : 'gray',
+            default => 'gray',
+        };
+    }
+
+    /** "Pagado", "Parcial · falta $20", "Pendiente" */
+    public function paymentLabel(): string
+    {
+        $status = $this->paymentStatus();
+        if ($status === null) {
+            return '—';
+        }
+
+        return self::PAYMENT_STATUSES[$status].($status === 'parcial' ? ' · falta '.OrderTotals::format($this->remaining()) : '');
     }
 
     /** "Ana López", or "Sin nombre" for a counter sale */
@@ -135,6 +204,17 @@ class Order extends Model
         static::creating(function (Order $order) {
             $order->code ??= OrderCode::generate();
             $order->created_by ??= auth()->id();
+        });
+
+        // Total, status or customer changed: spread the customer's cobros again
+        static::saved(function (Order $order) {
+            if ($order->wasRecentlyCreated || $order->wasChanged(['total', 'status', 'customer_id'])) {
+                $before = $order->wasChanged('customer_id') ? $order->getOriginal('customer_id') : null;
+                Ledger::rebalanceOrder($order);
+                if ($before) {
+                    Ledger::rebalanceCustomer((int) $before);
+                }
+            }
         });
     }
 }

@@ -53,7 +53,7 @@ class EditOrder extends RegisterOrder
         return $this->record;
     }
 
-    protected function afterSave(Order $order, bool $delivered): void
+    protected function afterSave(Order $order, bool $delivered, bool $paid = false): void
     {
         $this->notifySaved($order, 'Cambios guardados: '.$order->code);
         $this->redirect(OrderResource::getUrl('view', ['record' => $order]));

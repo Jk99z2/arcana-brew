@@ -51,6 +51,12 @@ class OrderBook
         }
         $source = array_key_exists($data['source'] ?? '', Order::SOURCES) ? $data['source'] : 'panel';
 
+        // Cobros belong to the customer's account: an order that has them keeps its customer
+        if ($order && (int) $order->customer_id !== (int) $customer?->id
+            && ($order->payments()->exists() || $order->allocations()->exists())) {
+            throw ValidationException::withMessages(['customer_id' => 'Este pedido ya tiene cobros, así que no se le puede cambiar el cliente. Si es otro cliente, cancélalo y regístralo de nuevo.']);
+        }
+
         return DB::transaction(function () use ($data, $lines, $order, $delivered, $customer, $source) {
             $order ??= new Order;
             $existing = $order->exists ? $order->items()->get()->keyBy('id') : collect();

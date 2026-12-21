@@ -26,6 +26,14 @@ class CustomerFields
                     ->label('Teléfono o WhatsApp')
                     ->tel()
                     ->maxLength(30),
+                TextInput::make('credit_limit')
+                    ->label('Límite de fiado')
+                    ->prefix('$')
+                    ->numeric()
+                    ->minValue(0)
+                    ->maxValue(99999)
+                    ->placeholder('Sin límite')
+                    ->helperText('Opcional. El panel avisa (no bloquea) cuando un pedido lo pasa.'),
             ]),
             Textarea::make('notes')
                 ->label('Notas')

@@ -83,7 +83,7 @@ class OrdersTest extends TestCase
         $this->get('/admin/pedidos')->assertOk()->assertSee('Nuevo pedido')->assertSee($order->code)->assertSee('2 × Americano · Vaso frío');
         $this->get('/admin/pedidos/nuevo')->assertOk()
             ->assertSee('Cold brew latte caramelo')->assertSee('Botella fría')->assertSee('$50')
-            ->assertSee('Guardar · ya se entregó')
+            ->assertSee('Entregado y pagado')
             ->assertDontSee('Vaso de papel caliente'); // switched off until "Mostrar apagados"
         $this->get("/admin/pedidos/{$order->id}")->assertOk()->assertSee('Pedido '.$order->code)->assertSee('Rosa')->assertSee('$60');
         $this->get("/admin/pedidos/{$order->id}/editar")->assertOk()->assertSee('Editar pedido '.$order->code);
@@ -155,7 +155,7 @@ class OrdersTest extends TestCase
             ->call('addVariant', $this->variant('Americano', 'vaso')->id)
             ->call('saveDelivered')
             ->assertHasNoErrors()
-            ->assertNotified('Entregado: '.Order::first()->code);
+            ->assertNotified('Entregado, paga después: '.Order::first()->code);
 
         $order = Order::sole();
         $this->assertSame('entregado', $order->status);

@@ -100,11 +100,14 @@
                             Guardar cambios
                         </x-filament::button>
                     @else
-                        <x-filament::button wire:click="saveDelivered" color="success" wire:loading.attr="disabled" wire:target="save,saveDelivered">
-                            Guardar · ya se entregó
+                        <x-filament::button wire:click="savePaid" color="success" icon="heroicon-o-banknotes" wire:loading.attr="disabled" wire:target="save,saveDelivered,savePaid">
+                            Entregado y pagado
                         </x-filament::button>
-                        <x-filament::button wire:click="save" color="gray" wire:loading.attr="disabled" wire:target="save,saveDelivered">
-                            Guardar · por entregar
+                        <x-filament::button wire:click="saveDelivered" color="gray" wire:loading.attr="disabled" wire:target="save,saveDelivered,savePaid">
+                            Entregado, paga después
+                        </x-filament::button>
+                        <x-filament::button wire:click="save" color="gray" wire:loading.attr="disabled" wire:target="save,saveDelivered,savePaid">
+                            Por entregar
                         </x-filament::button>
                     @endif
                 </div>

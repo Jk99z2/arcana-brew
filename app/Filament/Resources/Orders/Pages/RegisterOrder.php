@@ -4,10 +4,13 @@ namespace App\Filament\Resources\Orders\Pages;
 
 use App\Filament\Resources\Customers\CustomerFields;
 use App\Filament\Resources\Orders\OrderResource;
+use App\Filament\Resources\Payments\PaymentFields;
 use App\Models\Customer;
 use App\Models\MenuItem;
 use App\Models\MenuItemVariant;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Support\Ledger;
 use App\Support\OrderBook;
 use App\Support\OrderTotals;
 use Filament\Actions\Action;
@@ -16,9 +19,11 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -56,7 +61,8 @@ abstract class RegisterOrder extends Page
                         ->live()
                         ->createOptionForm(CustomerFields::make())
                         ->createOptionUsing(fn (array $data) => Customer::create($data)->getKey())
-                        ->createOptionModalHeading('Nuevo cliente'),
+                        ->createOptionModalHeading('Nuevo cliente')
+                        ->helperText(fn (Get $get) => $this->customerHint($get('customer_id'))),
                     TextInput::make('customer_name')
                         ->label('Nombre')
                         ->helperText('Opcional, para quien no está en Clientes.')
@@ -74,7 +80,34 @@ abstract class RegisterOrder extends Page
                     ->placeholder('Ej. sin azúcar, entregar a las 11')
                     ->rows(2)
                     ->maxLength(2000),
+                // Used by «Entregado y pagado» only
+                Fieldset::make('Si ya pagó')
+                    ->columns(['default' => 1, 'md' => 2])
+                    ->hidden(fn () => $this->existingOrder() !== null)
+                    ->schema([
+                        PaymentFields::method('payment_method'),
+                        PaymentFields::reference('payment_reference', 'payment_method'),
+                    ]),
             ]);
+    }
+
+    /** Under the customer: their balance, and a warning when this order passes their limit */
+    protected function customerHint(mixed $customerId): ?string
+    {
+        $customer = filled($customerId) ? Customer::find($customerId) : null;
+        if (! $customer) {
+            return null;
+        }
+
+        // An order being edited already counts in what they owe
+        $extra = $this->existingOrder()
+            ? OrderTotals::cents($this->cartTotal()) - OrderTotals::cents($this->existingOrder()->total)
+            : OrderTotals::cents($this->cartTotal());
+
+        return collect([
+            $customer->owes() || OrderTotals::cents($customer->balance) < 0 ? $customer->balanceLabel().'.' : null,
+            Ledger::limitWarning($customer, OrderTotals::money(max(0, $extra))) ? 'Con este pedido pasa su límite de fiado ('.OrderTotals::format($customer->credit_limit).').' : null,
+        ])->filter()->implode(' ') ?: null;
     }
 
     protected function customerOptions(): array
@@ -192,12 +225,27 @@ abstract class RegisterOrder extends Page
         }
     }
 
-    public function save(bool $delivered = false): void
+    public function save(bool $delivered = false, bool $paid = false): void
     {
         $data = $this->form->getState();
-        $order = OrderBook::save($data, $this->linesForSaving(), $this->existingOrder(), $delivered);
+        if ($paid && ! array_key_exists($data['payment_method'] ?? '', Payment::METHODS)) {
+            $data['payment_method'] = 'efectivo';
+        }
 
-        $this->afterSave($order, $delivered);
+        $order = DB::transaction(function () use ($data, $delivered, $paid) {
+            $order = OrderBook::save($data, $this->linesForSaving(), $this->existingOrder(), $delivered || $paid);
+            if ($paid) {
+                Ledger::payRemaining($order, $data['payment_method'], $data['payment_reference'] ?? null);
+            }
+
+            return $order->fresh('items');
+        });
+
+        $this->afterSave($order, $delivered || $paid, $paid);
+
+        if ($order->customer && ($warning = Ledger::limitWarning($order->customer->fresh()))) {
+            Notification::make()->warning()->title('Límite de fiado')->body($warning)->persistent()->send();
+        }
     }
 
     public function saveDelivered(): void
@@ -205,7 +253,13 @@ abstract class RegisterOrder extends Page
         $this->save(true);
     }
 
-    abstract protected function afterSave(Order $order, bool $delivered): void;
+    /** «Entregado y pagado»: delivered and charged in full with the method chosen in «Si ya pagó» */
+    public function savePaid(): void
+    {
+        $this->save(true, true);
+    }
+
+    abstract protected function afterSave(Order $order, bool $delivered, bool $paid = false): void;
 
     /** Error keys from OrderBook use positions ("lines.0.qty"); the screen uses line keys */
     protected function linesForSaving(): array

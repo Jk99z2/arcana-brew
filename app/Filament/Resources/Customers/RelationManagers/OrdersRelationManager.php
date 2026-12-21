@@ -38,6 +38,9 @@ class OrdersRelationManager extends RelationManager
                 TextColumn::make('status')->label('Estado')->badge()
                     ->formatStateUsing(fn (string $state) => Order::STATUSES[$state] ?? $state)
                     ->color(fn (string $state) => Order::STATUS_COLORS[$state] ?? 'gray'),
+                TextColumn::make('paid')->label('Pago')->badge()
+                    ->state(fn (Order $record) => $record->paymentLabel())
+                    ->color(fn (Order $record) => $record->paymentColor()),
             ]);
     }
 }

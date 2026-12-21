@@ -6,7 +6,11 @@ use App\Filament\Resources\Orders\Pages\CreateOrder;
 use App\Filament\Resources\Orders\Pages\EditOrder;
 use App\Filament\Resources\Orders\Pages\ListOrders;
 use App\Filament\Resources\Orders\Pages\ViewOrder;
+use App\Filament\Resources\Payments\PaymentFields;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Models\PaymentAllocation;
+use App\Support\Ledger;
 use App\Support\OrderTotals;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -112,6 +116,11 @@ class OrderResource extends Resource
                     ->formatStateUsing(fn (string $state) => Order::STATUSES[$state] ?? $state)
                     ->color(fn (string $state) => Order::STATUS_COLORS[$state] ?? 'gray')
                     ->description(fn (Order $record) => $record->status === 'cancelado' ? $record->cancel_reason : null),
+                TextColumn::make('paid')
+                    ->label('Pago')
+                    ->badge()
+                    ->state(fn (Order $record) => $record->paymentLabel())
+                    ->color(fn (Order $record) => $record->paymentColor()),
                 TextColumn::make('creator.name')
                     ->label('Registró')
                     ->placeholder('—')
@@ -130,6 +139,8 @@ class OrderResource extends Resource
             ->recordActions([
                 self::readyAction(),
                 self::deliverAction(),
+                self::deliverPaidAction(),
+                self::chargeAction(onlyDelivered: true),
                 self::cancelAction(),
                 ViewAction::make()->hiddenLabel()->tooltip('Ver'),
             ])
@@ -151,6 +162,33 @@ class OrderResource extends Resource
                         Notification::make()->success()->title($count === 1 ? '1 pedido entregado' : "{$count} pedidos entregados")->send();
                     })
                     ->deselectRecordsAfterCompletion(),
+                BulkAction::make('chargeMany')
+                    ->label('Cobrar seleccionados')
+                    ->icon(Heroicon::OutlinedBanknotes)
+                    ->color('primary')
+                    ->modalHeading('Cobrar los pedidos seleccionados')
+                    ->modalDescription('Se cobra lo que falta de cada pedido, con la forma de pago que elijas y a tu nombre. Los pagados y los cancelados se saltan.')
+                    ->modalSubmitActionLabel('Cobrar')
+                    ->schema([PaymentFields::method(), PaymentFields::reference()])
+                    ->action(function (Collection $records, array $data) {
+                        $count = 0;
+                        $sum = 0;
+                        foreach ($records as $order) {
+                            if ($order->status === 'cancelado') {
+                                continue;
+                            }
+                            $payment = Ledger::payRemaining($order, $data['method'], $data['reference'] ?? null);
+                            if ($payment) {
+                                $count++;
+                                $sum += OrderTotals::cents($payment->amount);
+                            }
+                        }
+                        Notification::make()->success()
+                            ->title($count === 1 ? '1 pedido cobrado' : "{$count} pedidos cobrados")
+                            ->body($count > 0 ? OrderTotals::format(OrderTotals::money($sum)).' en '.mb_strtolower(Payment::METHODS[$data['method']]) : null)
+                            ->send();
+                    })
+                    ->deselectRecordsAfterCompletion(),
             ]);
     }
 
@@ -158,7 +196,7 @@ class OrderResource extends Resource
     {
         return $schema->components([
             Section::make()->schema([
-                Grid::make(['default' => 2, 'md' => 4])->schema([
+                Grid::make(['default' => 2, 'md' => 5])->schema([
                     TextEntry::make('status')
                         ->label('Estado')
                         ->badge()
@@ -171,6 +209,11 @@ class OrderResource extends Resource
                         ->label('Total')
                         ->formatStateUsing(fn ($state) => OrderTotals::format($state))
                         ->weight('bold'),
+                    TextEntry::make('paid')
+                        ->label('Pago')
+                        ->badge()
+                        ->state(fn (Order $record) => $record->paymentLabel())
+                        ->color(fn (Order $record) => $record->paymentColor()),
                     TextEntry::make('source')
                         ->label('Cómo llegó')
                         ->formatStateUsing(fn (string $state) => Order::SOURCES[$state] ?? $state),
@@ -187,6 +230,18 @@ class OrderResource extends Resource
                     ->listWithLineBreaks()
                     ->bulleted(),
             ]),
+            Section::make('Cobros')
+                ->visible(fn (Order $record) => $record->allocations()->exists())
+                ->schema([
+                    TextEntry::make('payments_list')
+                        ->hiddenLabel()
+                        ->state(fn (Order $record) => $record->allocations()->with('payment.receiver')->get()
+                            ->sortBy(fn (PaymentAllocation $a) => $a->payment->paid_at)
+                            ->map(fn (PaymentAllocation $a) => self::allocationLine($a, $record))
+                            ->values()->all())
+                        ->listWithLineBreaks()
+                        ->bulleted(),
+                ]),
             Section::make('Detalles')->schema([
                 Grid::make(['default' => 1, 'md' => 2])->schema([
                     TextEntry::make('notes')->label('Notas')->placeholder('Sin notas'),
@@ -207,6 +262,79 @@ class OrderResource extends Resource
                 ]),
             ]),
         ]);
+    }
+
+    /** "$45 · Efectivo · 20 dic, 10:30 · recibió Enrique (de un abono de $100)" */
+    private static function allocationLine(PaymentAllocation $allocation, Order $order): string
+    {
+        $payment = $allocation->payment;
+        $line = OrderTotals::format($allocation->amount)
+            .' · '.(Payment::METHODS[$payment->method] ?? $payment->method)
+            .' · '.$payment->paid_at->locale('es')->isoFormat('D MMM, h:mm a')
+            .($payment->receiver ? ' · recibió '.$payment->receiver->name : '');
+
+        if (! OrderTotals::same($allocation->amount, $payment->amount)) {
+            $line .= ' (de '.($payment->order_id === $order->id ? 'un cobro' : 'un abono').' de '.OrderTotals::format($payment->amount).')';
+        } elseif ($payment->order_id !== $order->id) {
+            $line .= ' (abono a la cuenta)';
+        }
+
+        return $line;
+    }
+
+    /** «Entregado y pagado»: the common case, in one step */
+    public static function deliverPaidAction(): Action
+    {
+        return Action::make('deliverPaid')
+            ->label('Entregado y pagado')
+            ->icon(Heroicon::OutlinedBanknotes)
+            ->color('success')
+            ->visible(fn (Order $record) => $record->isOpen())
+            ->modalHeading(fn (Order $record) => "Entregar y cobrar {$record->code}")
+            ->modalDescription(fn (Order $record) => OrderTotals::cents($record->remaining()) > 0
+                ? 'Queda entregado y se cobra lo que falta: '.OrderTotals::format($record->remaining()).'.'
+                : 'Ya está pagado: solo queda entregado.')
+            ->modalSubmitActionLabel('Entregado y pagado')
+            ->schema([PaymentFields::method(), PaymentFields::reference()])
+            ->action(function (Order $record, array $data) {
+                $payment = Ledger::deliverAndPay($record, $data['method'], $data['reference'] ?? null);
+                Notification::make()->success()
+                    ->title("{$record->code} entregado y pagado")
+                    ->body($payment ? OrderTotals::format($payment->amount).' en '.mb_strtolower(Payment::METHODS[$payment->method]) : null)
+                    ->send();
+            });
+    }
+
+    /** Cobrar: all or part of what's left. With a customer, more than that stays in their favor. */
+    public static function chargeAction(bool $onlyDelivered = false): Action
+    {
+        return Action::make('charge')
+            ->label('Cobrar')
+            ->icon(Heroicon::OutlinedBanknotes)
+            ->color('primary')
+            // In the table, open orders already have «Entregado y pagado»
+            ->visible(fn (Order $record) => ($onlyDelivered ? $record->status === 'entregado' : $record->status !== 'cancelado')
+                && OrderTotals::cents($record->remaining()) > 0)
+            ->modalHeading(fn (Order $record) => "Cobrar {$record->code}")
+            ->modalDescription(fn (Order $record) => $record->customerLabel().' · total '.OrderTotals::format($record->total)
+                .(OrderTotals::cents($record->paid) > 0 ? ', pagado '.OrderTotals::format($record->paid) : '')
+                .', falta '.OrderTotals::format($record->remaining()).'.')
+            ->modalSubmitActionLabel('Registrar cobro')
+            ->schema(fn (Order $record) => PaymentFields::make(
+                defaultAmount: $record->remaining(),
+                maxAmount: $record->customer_id ? null : $record->remaining(),
+                amountHelp: $record->customer_id
+                    ? 'Si paga de más, lo que sobra queda a su favor y se aplica a sus otros pedidos.'
+                    : 'Puede ser una parte; sin cliente no puede pasar de lo que falta.',
+            ))
+            ->action(function (Order $record, array $data) {
+                $payment = Ledger::record($data + ['order_id' => $record->id]);
+                $record->refresh();
+                Notification::make()->success()
+                    ->title('Cobro registrado: '.OrderTotals::format($payment->amount))
+                    ->body("{$record->code} · ".$record->paymentLabel())
+                    ->send();
+            });
     }
 
     public static function readyAction(): Action
@@ -244,7 +372,12 @@ class OrderResource extends Resource
             ->color('danger')
             ->visible(fn (Order $record) => $record->status !== 'cancelado')
             ->modalHeading(fn (Order $record) => "Cancelar el pedido {$record->code}")
-            ->modalDescription('El pedido no se borra: queda como cancelado, con el motivo, y no cuenta en las ventas. Esto no se puede deshacer.')
+            ->modalDescription(fn (Order $record) => 'El pedido no se borra: queda como cancelado, con el motivo, y no cuenta en las ventas. Esto no se puede deshacer.'
+                .(OrderTotals::cents($record->paid) > 0
+                    ? ($record->customer_id
+                        ? ' Lo cobrado ('.OrderTotals::format($record->paid).') queda a favor del cliente y se aplica a sus otros pedidos.'
+                        : ' Tiene '.OrderTotals::format($record->paid).' cobrado: si devuelves el dinero, anula el cobro en Cobros.')
+                    : ''))
             ->modalSubmitActionLabel('Cancelar pedido')
             ->modalCancelActionLabel('No cancelar')
             ->schema([

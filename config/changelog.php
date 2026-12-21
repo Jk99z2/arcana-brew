@@ -5,6 +5,18 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.13.0',
+        'date'    => '2026-12-21',
+        'title'   => 'Tablero y reportes',
+        'items'   => [
+            'El panel abre en el nuevo Tablero: ventas de hoy y de la semana, ticket promedio, lo que deben los clientes, lo cobrado hoy por cada socio y los más vendidos de la semana.',
+            'Nueva sección Reportes: eliges el periodo (hoy, semana, mes, mes pasado o tus fechas) y ves ventas, margen bruto y lo cobrado.',
+            'Tablas por día, por producto, por presentación (cuántas botellas y vasos salieron), por socio (quién vendió y quién tiene el dinero) y por forma de pago.',
+            'Cada tabla tiene «Descargar CSV» para abrirla en Excel o Google Sheets.',
+            'Una venta cuenta el día que se entregó y un cobro el día que se recibió. Los pedidos cancelados y los cobros anulados no cuentan.',
+        ],
+    ],
+    [
         'version' => '1.12.0',
         'date'    => '2026-12-21',
         'title'   => 'Pegar de WhatsApp',

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Ledger;
+use App\Support\Loyalty;
 use App\Support\OrderCode;
 use App\Support\OrderTotals;
 use Illuminate\Database\Eloquent\Builder;
@@ -215,6 +216,9 @@ class Order extends Model
                     Ledger::rebalanceCustomer((int) $before);
                 }
             }
+
+            // Tarjeta de lealtad: delivered → sellos; cancelled → sellos undone, canjes released
+            Loyalty::orderSaved($order);
         });
     }
 }

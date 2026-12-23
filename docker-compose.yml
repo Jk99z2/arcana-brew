@@ -38,6 +38,7 @@ services:
       - ./app/Http/Controllers/MenuController.php:/var/www/app/app/Http/Controllers/MenuController.php
       - ./app/Http/Controllers/PreviewController.php:/var/www/app/app/Http/Controllers/PreviewController.php
       - ./app/Http/Controllers/PageController.php:/var/www/app/app/Http/Controllers/PageController.php
+      - ./app/Http/Controllers/CardController.php:/var/www/app/app/Http/Controllers/CardController.php
       - ./app/Http/Controllers/SeoController.php:/var/www/app/app/Http/Controllers/SeoController.php
       - ./app/Http/Middleware:/var/www/app/app/Http/Middleware
       - ./app/Filament:/var/www/app/app/Filament

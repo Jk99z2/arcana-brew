@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Orders\Pages;
 
 use App\Filament\Resources\Orders\OrderResource;
+use App\Models\Customer;
 use App\Models\Order;
 use App\Support\WhatsAppOrder;
 use Filament\Actions\Action;
@@ -17,9 +18,15 @@ class CreateOrder extends RegisterOrder
 
     protected static ?string $breadcrumb = 'Nuevo';
 
+    /** ?cliente=ID (from Lealtad › Registrar venta) starts the order with that customer */
     public function mount(): void
     {
-        $this->form->fill(['source' => 'panel', 'payment_method' => 'efectivo']);
+        $customerId = request()->integer('cliente') ?: null;
+        $this->form->fill([
+            'source' => 'panel',
+            'payment_method' => 'efectivo',
+            'customer_id' => $customerId && Customer::whereKey($customerId)->exists() ? $customerId : null,
+        ]);
     }
 
     /** «Pegar de WhatsApp» in the list of orders opens this page with ?action=pasteWhatsApp (Filament opens it on load) */

@@ -2,10 +2,13 @@
 
 namespace App\Filament\Resources\Customers\Pages;
 
+use App\Filament\Pages\Lealtad;
 use App\Filament\Resources\Customers\CustomerResource;
 use App\Models\Customer;
 use App\Support\OrderTotals;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Resources\Pages\EditRecord;
 
 class EditCustomer extends EditRecord
@@ -25,6 +28,12 @@ class EditCustomer extends EditRecord
     {
         return [
             CustomerResource::abonoAction(),
+            Action::make('card')
+                ->label('Tarjeta')
+                ->icon(Heroicon::OutlinedQrCode)
+                ->color('gray')
+                ->url(fn (Customer $record) => Lealtad::getUrl(['cliente' => $record->id])),
+            Lealtad::makeResetPinAction(fn () => $this->getRecord()),
             DeleteAction::make()->visible(fn (Customer $record) => CustomerResource::canDelete($record)),
         ];
     }

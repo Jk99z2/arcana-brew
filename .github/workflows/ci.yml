@@ -59,6 +59,10 @@ jobs:
           curl -fs http://localhost:8080 | grep -q 'Buen café'
           curl -fs http://localhost:8080/admin/login | grep -q 'Entre a su cuenta'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/admin)" = 302
+          # Tarjeta de lealtad: its session cookie stays under /tarjeta, the menu page sets none
+          curl -fs http://localhost:8080/tarjeta | grep -q 'Crear mi tarjeta'
+          curl -fsI http://localhost:8080/tarjeta | grep -i '^set-cookie:' | grep -qi 'path=/tarjeta'
+          test -z "$(curl -fsI http://localhost:8080/ | grep -i '^set-cookie:')"
 
       - name: Backup and restore
         run: |

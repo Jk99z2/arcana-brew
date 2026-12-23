@@ -244,6 +244,46 @@
         .page a:not(.btn) { color: var(--verde); text-underline-offset: 3px; }
         .page--error { text-align: center; padding: 5rem 0; }
         .page--error .error-code { font-family: 'Titan One', 'Nunito', sans-serif; font-size: clamp(4rem, 14vw, 7rem); line-height: 1; color: var(--verde); }
+
+        /* Tarjeta de lealtad (/tarjeta), phone first */
+        .card-page .container { max-width: 560px; }
+        .card-page h1 { margin-bottom: .6rem; }
+        .card-lead { font-size: 1.1rem; margin: 0 0 1.4rem; }
+        .card-tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--crema); border-radius: 999px; padding: .3rem; margin-bottom: 1.4rem; }
+        .card-tabs button { border: 0; background: transparent; border-radius: 999px; padding: .7rem .5rem; font-weight: 800; color: var(--cafe); }
+        .card-tabs button[aria-selected="true"] { background: var(--verde); color: var(--crema-claro); }
+        .card-form { display: grid; gap: .9rem; }
+        .card-form label { display: grid; gap: .35rem; font-weight: 700; }
+        .card-form input[type="text"], .card-form input[type="tel"], .card-form input[type="password"], .card-form select {
+            font: inherit; font-size: 1.05rem; width: 100%; padding: .75rem .9rem;
+            border: 1.5px solid var(--crema-oscuro); border-radius: 12px; background: #fff; color: var(--cafe);
+        }
+        .card-form input:focus, .card-form select:focus { outline: 2px solid var(--verde); outline-offset: 1px; }
+        .card-birthday { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 2fr; gap: .6rem; }
+        .card-birthday legend { font-weight: 700; margin-bottom: .35rem; padding: 0; }
+        .card-check { display: flex !important; grid-template-columns: none; gap: .6rem; align-items: flex-start; font-weight: 400 !important; }
+        .card-check input { width: 1.3rem; height: 1.3rem; margin-top: .15rem; flex: none; }
+        .card-form .btn { justify-content: center; margin-top: .4rem; }
+        .card-hint { font-size: .9rem !important; color: var(--cafe-claro); margin: -.4rem 0 0; }
+        .card-error { color: #A12C1F; font-weight: 700; font-size: .95rem !important; margin: -.4rem 0 0; }
+        .card-status { background: var(--verde); color: var(--crema-claro); border-radius: 12px; padding: .8rem 1rem; font-weight: 700; }
+        .card-box { background: var(--crema); border-radius: 18px; padding: 1.3rem 1.2rem; margin-bottom: 1.1rem; }
+        .card-box h2 { margin-top: 0 !important; }
+        .card-stamps { list-style: none; padding: 0 !important; margin: .8rem 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: .55rem; }
+        .card-stamps li {
+            aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
+            border: 2px dashed var(--cafe-claro2); color: var(--cafe-claro2); font-weight: 800;
+        }
+        .card-stamps li.is-on { background: var(--verde); border: 2px solid var(--verde); color: var(--crema-claro); }
+        .card-coupon { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; background: var(--crema-claro); border-radius: 12px; padding: .8rem 1rem; margin-bottom: .6rem; }
+        .card-coupon span { color: var(--cafe-claro); }
+        .card-qr { text-align: center; }
+        .card-qr__img { background: #fff; border-radius: 12px; padding: .6rem; width: min(280px, 100%); margin: .6rem auto; }
+        .card-qr__img svg { display: block; width: 100%; height: auto; }
+        .card-details { text-align: left; margin-top: 1rem; }
+        .card-details summary { cursor: pointer; font-weight: 700; color: var(--verde); }
+        .card-foot { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.4rem; }
+        .card-link { border: 0; background: none; color: var(--verde); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; padding: 0; }
         .address__map:hover { color: var(--verde); }
         .hours { display: block; margin-top: .4rem; line-height: 1.4; }
 

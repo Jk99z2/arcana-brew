@@ -24,6 +24,10 @@ RUN apt-get update \
     && docker-php-ext-install gd exif \
     && rm -rf /var/lib/apt/lists/*
 
+# QR codes for the tarjeta de lealtad (App\Support\QrImage: the customer's QR and the /tarjeta
+# QR for the counter). Pure PHP, draws PNGs with GD. Own layer, added in 1.15.0.
+RUN composer require "chillerlan/php-qrcode:^5.0" --no-interaction --no-ansi
+
 # Laravel Dusk for the browser tests (tests/Browser, phpunit.dusk.xml). Dev-only package; the
 # browser itself runs in the selenium service of the "dusk" compose profile, not in this image.
 # Auto-discovery is OFF: DuskServiceProvider registers /_dusk/login/{id} (log in as anyone) in

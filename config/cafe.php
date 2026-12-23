@@ -27,9 +27,24 @@ return [
 
     // Business responsible for the site: Aviso de privacidad and Términos y condiciones
     'legal' => [
-        'name'  => 'Ochoa Real Estate Services',
+        'name'  => 'Arcana Brew',
         'email' => 'inmobiliariaochoa@hotmail.com',
     ],
+    // Tarjeta de lealtad (App\Support\Loyalty). Customers sign up at /tarjeta.
+    'loyalty' => [
+        // Sellos para un café gratis. Extra stamps carry over to the next card.
+        'stamps_needed'     => (int) env('CAFE_LOYALTY_STAMPS', 10),
+        // purchase = 1 sello por pedido entregado; drink = 1 sello por bebida pagada del pedido
+        'stamp_mode'        => env('CAFE_LOYALTY_MODE', 'purchase'),
+        // Days a coupon can be used: free coffee from the day it's earned (null = never expires),
+        // birthday from the birthday itself
+        'free_coffee_days'  => 60,
+        'birthday_days'     => 7,
+        // Most a free coffee covers, in pesos. null = any drink is free (Enrique, Dec 23).
+        // With a value, a pricier drink is charged the difference.
+        'free_coffee_max'   => null,
+    ],
+
     'socials'   => [
         'instagram' => 'https://instagram.com/',
         'facebook'  => 'https://facebook.com/',

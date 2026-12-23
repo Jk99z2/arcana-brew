@@ -5,6 +5,21 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.15.0',
+        'date'    => '2026-12-23',
+        'title'   => 'Tarjeta de lealtad',
+        'items'   => [
+            'Tus clientes crean su tarjeta en /tarjeta con su nombre, celular, cumpleaños (día y mes) y un NIP de 6 números. Con el celular y el NIP entran desde cualquier teléfono.',
+            'Cada pedido entregado de un cliente le da 1 sello. Con 10 sellos recibe un café gratis, la bebida que elija; los sellos que sobran pasan a su siguiente tarjeta.',
+            'En su cumpleaños recibe un cupón de café que dura 7 días, si ya compró antes. El cupón se da solo cada noche.',
+            'Nueva sección Lealtad: escanea el código QR del cliente con la cámara del celular o búscalo por su número, registra su venta, canjea sus cupones y deshaz un sello o un canje con el motivo. Todo queda en su bitácora.',
+            '«QR para clientes» en Lealtad descarga la imagen del código que abre /tarjeta, para imprimirla en el mostrador.',
+            'Si un cliente olvida su NIP, en Clientes o en Lealtad usa «Borrar NIP» y que vuelva a crear su tarjeta con el mismo celular: sus sellos se quedan.',
+            'El Aviso de privacidad ahora dice que Arcana Brew es responsable y explica los datos de la tarjeta. Revísalo en Sitio → Legal.',
+            'En Clientes, cada celular solo puede ser de un cliente y se guarda a 10 dígitos. También puedes poner su cumpleaños.',
+        ],
+    ],
+    [
         'version' => '1.14.0',
         'date'    => '2026-12-21',
         'title'   => 'Visitas a la página',

@@ -50,6 +50,8 @@
         </div>
     </div>
     <nav class="legal-links container" aria-label="Información legal">
+        <a href="{{ route('card') }}">Mi tarjeta</a>
+        <span aria-hidden="true">·</span>
         <a href="{{ route('privacy') }}">Aviso de privacidad</a>
         <span aria-hidden="true">·</span>
         <a href="{{ route('terms') }}">Términos y condiciones</a>

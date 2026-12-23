@@ -18,6 +18,7 @@ Single-page café menu with WhatsApp ordering.
 - `app/Support/ImageOptimizer.php`: resizes uploads and converts them to WebP (GD + EXIF in the Dockerfile; menu 800 px, hero 1600 px, logo 600 px)
 - `config/changelog.php`: Novedades; the first entry is the app version. Add an entry when a release changes something visible.
 - `app/Models/MenuItem.php`: menu items; model events record history
+- `app/Support/Loyalty.php`: Tarjeta de lealtad (stamps, rewards, loyalty_log); the only writer of those. Customer side `app/Http/Controllers/CardController.php` at `/tarjeta` (the one public area with a session; `CardSession` keeps its cookie under `/tarjeta`), staff side `app/Filament/Pages/Lealtad.php`. Rules in `config/cafe.php` › `loyalty`. QR images: `app/Support/QrImage.php` (chillerlan/php-qrcode, in the Dockerfile); camera scan fallback `public/assets/js/jsQR.js`.
 - `app/Support/Ledger.php`: Cobros y fiado (payments, allocations, `orders.paid`, customer balance); the only writer of those. `OrderTotals` does the centavos math. Payments and orders are not in the Historial.
 - `database/migrations/`: `settings`, `menu_items` and `revisions` tables (run on container start by `docker/entrypoint.sh`)
 - `lang/es/validation.php`: Spanish validation messages
@@ -37,7 +38,7 @@ Single-page café menu with WhatsApp ordering.
 - Don't add dependencies or a build step (Filament is the one exception, added on request).
 - Views, config, routes, and the controllers/classes listed in docker-compose.yml are bind-mounted: changes show on refresh.
 - Views read content from `$cafe` (passed by the controller), not `config('cafe.*')`.
-- Public routes run without session/CSRF middleware (no cookies). Don't add forms or session use to them; anything interactive belongs in the admin.
+- Public routes run without session/CSRF middleware (no cookies). Don't add forms or session use to them; anything interactive belongs in the admin. The one exception is `/tarjeta` (loyalty sign-up/login), whose session cookie is limited to that path.
 - Anything else needs `docker compose up -d --build`.
 - Tests: `docker compose exec -u www-data -e HOME=/tmp app php artisan test`. They must only ever hit sqlite `:memory:`: keep the `<server force="true">` + `<env force="true">` pairs in `phpunit.xml` and the guard in `tests/TestCase.php::setUpTraits()`. With `<env>` alone, `RefreshDatabase` wiped the live MySQL once (2026-10-10).
 - Browser tests: Dusk in `tests/Browser`, run only in the `app-dusk` container (`docker compose --profile dusk up -d`, then `... exec -u www-data -e HOME=/tmp app-dusk php artisan dusk`). `app-dusk` uses `storage/dusk.sqlite` and `tests/DuskTestCase.php` refuses anything else; never point Dusk at the `app` container (the browser would write to the real MySQL).

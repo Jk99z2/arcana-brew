@@ -21,6 +21,7 @@ Al entrar ves el **Tablero**. En el menú lateral están estas secciones:
 | --- | --- |
 | **Tablero** | Ventas de hoy y de la semana, lo que deben los clientes, visitas a la página, lo cobrado hoy por cada socio y lo más vendido |
 | **Pedidos** | Registrar pedidos y ventas (la caja), marcarlos listos, entregados o cancelados |
+| **Lealtad** | Tarjeta de lealtad: escanear el QR del cliente o buscarlo por celular, sus sellos, canjear cupones y deshacer |
 | **Clientes** | Compañeros y clientes que piden, con sus pedidos |
 | **Cobros** | Todos los pagos recibidos, con filtros |
 | **Reportes** | Ventas por día, producto, presentación y socio, cobros por forma de pago y visitas a la página, con descarga en CSV |
@@ -140,6 +141,33 @@ Los pedidos se registran aquí, en el panel. La página pública no cambia: sigu
 - Al editar un cliente, arriba dice su saldo y abajo están sus pedidos (con su pago) y sus cobros.
 - **Activo**: apágalo cuando alguien ya no pida (por ejemplo, cambió de oficina). Ya no sale en la caja y sus pedidos se quedan.
 - Un cliente con pedidos o cobros no se puede borrar, solo apagar. Si le cambias el nombre, sus pedidos anteriores conservan el nombre con el que se registraron.
+
+## Lealtad
+
+La tarjeta de lealtad de tus clientes: **1 sello por compra** y, con **10 sellos, un café gratis** (la bebida que elijan). Además, **un café en su cumpleaños**.
+
+**Cómo la crea el cliente**
+
+- Entra a la dirección del sitio + `/tarjeta` (por ejemplo https://arcana.ejp-dev.com/tarjeta). Para el mostrador, en Lealtad toca **QR para clientes**: descarga la imagen del código que abre esa página, lista para imprimir o mandar por WhatsApp.
+- En «Crear mi tarjeta» escribe su nombre, su celular (10 dígitos), su cumpleaños (día y mes) y un **NIP de 6 números**, y acepta el Aviso de privacidad. Con su celular y su NIP entra en «Ya tengo tarjeta» desde cualquier teléfono.
+- En **Mi tarjeta** ve sus sellos (de 10), sus cupones con la fecha en que vencen y su **código QR**. Puede descargar el código como imagen y guardarlo en Google Wallet (Android) o en Fotos (iPhone).
+- Si su celular ya estaba en Clientes, la tarjeta se crea sobre ese cliente: conserva su nombre, su cumpleaños (si ustedes ya lo tenían) y sus pedidos.
+- El cliente no puede cambiar su cumpleaños; ustedes sí, al editarlo en Clientes.
+
+**En el mostrador (sección Lealtad)**
+
+- **Escanear QR**: abre la cámara del celular y apunta al código del cliente. También puedes **buscar por celular** (completo o sus últimos 4 números).
+- **Registrar venta**: abre la caja con el cliente ya elegido. El sello se agrega solo cuando el pedido queda como **Entregado** (en la caja o en Pedidos). Un pedido sin cliente no da sello.
+- **Canjear** un cupón: eliges la bebida y se registra un pedido entregado con esa bebida a $0. Ese café no da sello.
+- **Deshacer** un sello o un canje: pide el motivo y queda en la **Bitácora** con quién y cuándo. Si se deshace un sello de una tarjeta que ya se convirtió en café gratis sin usar, ese cupón se anula; si ya se usó, la siguiente tarjeta necesita ese sello de más.
+- Si cancelas en Pedidos un pedido entregado, su sello se deshace solo; si era un canje, el cupón vuelve a estar disponible.
+- **Borrar NIP** (en Lealtad o al editar el cliente): cuando el cliente lo olvidó. Que vuelva a crear su tarjeta en /tarjeta con el mismo celular; sus sellos, cupones y su código QR se quedan.
+
+**Reglas**
+
+- Los sellos que pasan de 10 se quedan en la siguiente tarjeta.
+- El **café gratis** vence a los 60 días. El **cupón de cumpleaños** llega solo la madrugada de su cumpleaños (a quien ya haya comprado al menos una vez), una vez al año, y dura 7 días. Quien cumple el 29 de febrero lo recibe el 28 cuando el año no es bisiesto.
+- Estas reglas están en `config/cafe.php` › `loyalty`: sellos para el café (10), modo **por compra** o **por bebida**, días de cada cupón y el valor máximo del café gratis (sin límite). Cambiarlas lo hace quien instaló el sitio.
 
 ## Cobros
 
@@ -318,6 +346,17 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
   - `visit_days` (`day` primary key, `visitors`, `views`, `salt`): the day's first visit inserts the row with a random 32-byte `salt`. A visitor is `hash_hmac('sha256', ip."\n".userAgent, salt)` in `visit_seen` (`day`, `hash`, composite primary key); `insertOrIgnore` tells a new visitor from a repeat. The IP is `CF-Connecting-IP` when the direct peer (`REMOTE_ADDR`) is a private or loopback address (cloudflared on the Docker network), else `$request->ip()`.
   - `forgetBefore($day)` deletes `visit_seen` rows and clears `salt` for earlier days; it runs on the first visit of each day and from the schedule (`arcana:olvidar-visitantes`, 00:10, registered in `ArcanaServiceProvider`, run by the `schedule:run` cron that `deploy/bin/install` adds). After that only the daily counts remain.
   - `Reports::byVisits()` (table `visitas`) lists every day of the range with `visitors`, `views`, `whatsapp` (orders with `source = whatsapp`, not cancelled, by `created_at`) and `rate` = whatsapp / visitors; `visitSummary()` is its total row.
+- **Loyalty** (1.15.0, «Tarjeta de lealtad»). `App\Support\Loyalty` is the only writer of `stamps`, `rewards` and `loyalty_log`.
+  - `customers` gained `phone` unique (normalized to 10 digits by `Customer::normalizePhone()` on every save; the migration normalizes existing rows and stops with a message if two customers share a number), `birth_day`, `birth_month`, `qr_token` (64 random characters, unique, set on create and for existing rows by the migration, never changed: a future Google/Apple Wallet pass can carry it), `pin` (hashed), `remember_token`, `registered_at`. `Customer` is `Authenticatable` with the NIP as its password (`getAuthPasswordName()`), on the `customer` guard that `ArcanaServiceProvider::register()` adds to the skeleton's auth config.
+  - `stamps`: `customer_id`, `order_id`, `seq`, `created_by`, `voided_at`/`voided_by`/`void_reason`; unique (`order_id`, `seq`). `Order::saved` calls `Loyalty::orderSaved()`: a change to `entregado` with a customer runs `stampOrder()` (1 sello per order in mode `purchase`, 1 per paid unit in `drink`; lines paid with a coupon count for nothing); a change to `cancelado` voids its sellos and releases any coupon redeemed on it. Progress is always counted from live rows (`Loyalty::progress()`), never stored.
+  - `rewards`: `type` (`free_coffee`, `birthday`), `period` (card number or year; unique with `customer_id` and `type`), `expires_at`, `redeemed_at`/`redeemed_by`, `order_item_id` (unique: one coupon per line), `voided_at`/`void_reason`. `syncCoupons()` makes sure every full card (live sellos ÷ `stamps_needed`) has its coupon, reviving a voided one, and voids unused coupons of cards no longer full; a used one stays and `progress()['owed']` counts the sellos to win back. `redeem()` locks the coupon, saves an order through `OrderBook::save()` with one line at $0 (or price − `free_coffee_max`), links the line before delivering it (so it earns no sello), then a conditional update (`whereNull('redeemed_at')`) plus the unique key stop a double canje. `undoRedemption()` clears it and cancels that order.
+  - `birthdayCoupons($day)`: customers whose `birth_month`/`birth_day` is today (and 29 Feb on 28 Feb of a non-leap year) with at least one `entregado` order; one per year by the unique key; valid `birthday_days` days counting the birthday. Command `arcana:cupones-cumpleanos [--fecha=AAAA-MM-DD]`, scheduled daily at 00:05 in `app.timezone` in `ArcanaServiceProvider`.
+  - `loyalty_log`: `stamp_voided`, `reward_voided`, `reward_redeemed`, `redemption_undone`, `birthday_changed` (staff edits, from `Customer::updated`), `pin_reset`, `card_linked`, with `user_id`.
+  - Customer pages: `App\Http\Controllers\CardController` at `/tarjeta` (GET: sign-up + login without a session, «Mi tarjeta» with one), `POST /tarjeta/registro` (`throttle:tarjeta-registro`, 30/h per IP: an office shares one), `POST /tarjeta/entrar` (`throttle:tarjeta-entrar`, 5/min per phone + IP and 60/h per IP), `POST /tarjeta/salir`, `GET /tarjeta/qr.png` (the token only). These are the only public routes with the `web` session and CSRF. `App\Http\Middleware\CardSession`, prepended to the `web` group, renames the session cookie (`…_tarjeta`) and sets its path, and the cookie jar's, to `/tarjeta`, so `/` still never receives a cookie (and `VisitCounter` keeps counting customers). Views `resources/views/tarjeta/*`, styles in the layout's `<style>` block, `errors/419` and `errors/429` in Spanish. Login always uses «remember me».
+  - Staff page: `App\Filament\Pages\Lealtad` (`/admin/lealtad?cliente=ID`). Camera scanning in `filament.pages.lealtad` uses the browser's `BarcodeDetector` or, when missing (iPhone Safari), `public/assets/js/jsQR.js` (jsQR 1.4.0, Apache-2.0, loaded on demand). `scanned()` and `searchPhone()` share a limit of 30 per minute per user. «QR para clientes» streams a PNG of `route('card')`, built from `APP_URL`. `CreateOrder` reads `?cliente=` to start the caja with that customer.
+  - QR images: `App\Support\QrImage` (`chillerlan/php-qrcode` ^5, installed in `docker/Dockerfile`; PNG via GD, SVG inline).
+  - Rules in `config/cafe.php` › `loyalty`: `stamps_needed` (`CAFE_LOYALTY_STAMPS`, 10), `stamp_mode` (`CAFE_LOYALTY_MODE`, `purchase` | `drink`), `free_coffee_days` (60, null = never expires), `birthday_days` (7), `free_coffee_max` (null = any drink).
+  - The Aviso de privacidad default (`resources/legal/aviso-de-privacidad.md`) covers the tarjeta; `config/cafe.php` › `legal.name` is now Arcana Brew. The migration replaces a stored `privacy_text` only if it is exactly the 1.14.0 default, and a stored `legal_name` only if it is still «Ochoa Real Estate Services».
 - **Time zone**: the skeleton's `config/app.php` fixes `UTC`. `App\Providers\ArcanaServiceProvider` sets `app.timezone` and PHP's default zone from `config('cafe.timezone')` (`APP_TIMEZONE`, default `America/Mexico_City`), so "Hoy", order codes and `delivered_at` use local time. Timestamps written before 1.10.0 (Historial, settings) were stored in UTC and now display 6 hours later than they happened.
 - **History** (`App\Support\History`, `revisions` table): records `{field: [old, new]}` for every settings save and product or presentación create/update/delete (subjects `sitio`, `producto`, `presentacion`; sort-only updates are skipped). A product delete also stores its presentaciones (`variants`), so undo brings them back. `undo()` applies the old side and records itself as `restored`. Keeps the newest 300 revisions. Revisions from before 1.9.0 may hold a product `price`: it's shown but no longer undone.
 - **Uploads** go to the `public` disk under `cafe/`. A file is deleted only when neither the live site nor any kept revision references it, so undoing a photo change brings the photo back.
@@ -327,9 +366,9 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
 
 ## Changing code
 
-Not bind-mounted, so they need a rebuild: `app/Console/Commands` (1.9.0, `arcana:recalcular-saldos` in 1.11.0), `app/Providers/ArcanaServiceProvider.php` (1.10.0) and the migrations.
+Not bind-mounted, so they need a rebuild: `app/Console/Commands` (1.9.0, `arcana:recalcular-saldos` in 1.11.0, `arcana:cupones-cumpleanos` in 1.15.0), `app/Providers/ArcanaServiceProvider.php` (1.10.0) and the migrations. 1.15.0 also adds a composer package (`chillerlan/php-qrcode`), so it needs a rebuild.
 
-Bind-mounted, so edits show on refresh: `tests/`, `phpunit.xml`, `phpunit.mysql.xml`, `phpunit.dusk.xml`, `resources/views`, `routes/web.php`, `config/cafe.php`, `config/changelog.php`, `lang/`, `public/img/`, `app/Filament`, `app/Models`, `app/Support`, `app/Providers/Filament`, and the two controllers.
+Bind-mounted, so edits show on refresh: `tests/`, `phpunit.xml`, `phpunit.mysql.xml`, `phpunit.dusk.xml`, `resources/views`, `routes/web.php`, `config/cafe.php`, `config/changelog.php`, `lang/`, `public/img/`, `app/Filament`, `app/Models`, `app/Support`, `app/Providers/Filament`, and the controllers listed in `docker-compose.yml`.
 
 Anything else needs a rebuild (new migrations, composer packages, `bootstrap/providers.php`, the Dockerfile):
 
@@ -366,7 +405,7 @@ Placeholder social links (`https://instagram.com/`, `https://tiktok.com/@`) are 
 docker compose exec -u www-data -e HOME=/tmp app php artisan test
 ```
 
-Feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu`, the migration of older menus, `OrdersTest`: the caja, price and cost copies, editing, statuses and cancelling, codes, the "Hoy" tab in local time, money math and customers, `PaymentsTest`, `WhatsAppPasteTest`: reading pasted messages, the draft and its warnings, the code kept or replaced, and the paste action, and `ReportsTest`: each report's figures by delivery day in local time, ranges, CSV, the Reportes page and the Tablero widgets, and `VisitsTest`: what counts as a visit, bots and admins left out, nothing personal stored, the tunnel's real IP, yesterday's hashes forgotten, a failing write not breaking the page, and the visits report). They run in a few seconds against an in-memory SQLite database, never MySQL:
+Feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu`, the migration of older menus, `OrdersTest`: the caja, price and cost copies, editing, statuses and cancelling, codes, the "Hoy" tab in local time, money math and customers, `PaymentsTest`, `WhatsAppPasteTest`: reading pasted messages, the draft and its warnings, the code kept or replaced, and the paste action, and `ReportsTest`: each report's figures by delivery day in local time, ranges, CSV, the Reportes page and the Tablero widgets, `VisitsTest`: what counts as a visit, bots and admins left out, nothing personal stored, the tunnel's real IP, yesterday's hashes forgotten, a failing write not breaking the page, and the visits report, `LoyaltyTest`: reaching 10 sellos, carry-over, an order never stamped twice, a coupon never redeemed twice, the free coffee earning no sello, undoing sellos and canjes with the log, cancelled orders, the birthday coupon with 29 February and its schedule, staff-only access, the Lealtad page and the migration, and `CardPagesTest`: sign-up, linking an existing customer, login, rate limits, the cookie kept under `/tarjeta`, the QR holding only the token, and a NIP erased by the staff). They run in a few seconds against an in-memory SQLite database, never MySQL:
 
 - `phpunit.xml` forces every test variable with both `<server force="true">` and `<env force="true">`. The container's real `DB_CONNECTION=mysql` lives in `$_SERVER`, which Laravel reads first; with `<env>` alone the tests would run against the live database and `RefreshDatabase` would wipe it.
 - `tests/TestCase.php` checks the configuration Laravel actually booted with, before any trait touches the database, and stops the run unless it's `testing` + `sqlite :memory:`.
@@ -529,7 +568,7 @@ Releasing: merge to `main` → CI publishes → within 5 minutes `auto-update` p
 
 1. Add the domain to Cloudflare and a tunnel route for it → `HTTP` `arcana-app:80` (keep the `arcana.ejp-dev.com` route).
 2. In `~/arcana/.env`: `APP_URL=https://<new domain>`, then `deploy/bin/update --force`.
-3. The old subdomain now answers with a 301 to the new domain (same path), so links already shared keep working. Add the new domain in Google Search Console and submit `https://<new domain>/sitemap_index.xml`.
+3. The old subdomain now answers with a 301 to the new domain (same path), so links already shared keep working, including a printed `/tarjeta` QR. Download a new «QR para clientes» in Lealtad for the counter. Customers sign in again once on the new domain (cookies belong to a domain); their QR codes don't change. Add the new domain in Google Search Console and submit `https://<new domain>/sitemap_index.xml`.
 
 ### Production checklist
 

@@ -3,11 +3,15 @@
 namespace App\Providers;
 
 use App\Http\Middleware\CanonicalHost;
+use App\Http\Middleware\CardSession;
+use App\Models\Customer;
 use App\Support\VisitCounter;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -25,6 +29,13 @@ class ArcanaServiceProvider extends ServiceProvider
             config(['app.timezone' => $timezone]);
             date_default_timezone_set($timezone);
         }
+
+        // Tarjeta de lealtad: customers log in with phone + NIP on their own guard, apart from
+        // the admin's users (the skeleton's config/auth.php only has «web»)
+        config([
+            'auth.guards.customer' => ['driver' => 'session', 'provider' => 'customers'],
+            'auth.providers.customers' => ['driver' => 'eloquent', 'model' => Customer::class],
+        ]);
     }
 
     public function boot(): void
@@ -46,12 +57,28 @@ class ArcanaServiceProvider extends ServiceProvider
             $this->app->make(Kernel::class)->pushMiddleware(CanonicalHost::class);
         }
 
+        // /tarjeta gets its own session cookie, sent only to /tarjeta: the menu page stays
+        // cookie-free and the visit counter keeps counting customers who have a tarjeta
+        $this->app['router']->prependMiddlewareToGroup('web', CardSession::class);
+
+        // Sign-up and login: per network (an office shares one IP) and per phone
+        RateLimiter::for('tarjeta-registro', fn (Request $request) => Limit::perHour(30)->by('registro|'.$request->ip()));
+        RateLimiter::for('tarjeta-entrar', fn (Request $request) => [
+            Limit::perMinute(5)->by('entrar|'.Customer::normalizePhone((string) $request->input('phone')).'|'.$request->ip()),
+            Limit::perHour(60)->by('entrar|'.$request->ip()),
+        ]);
+
         // Visitas: yesterday's visitor hashes are deleted after midnight even on a day without
         // visits (the first visit of a day also does it). Runs from the schedule:run cron.
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
             $schedule->call(fn () => VisitCounter::forgetBefore(now()->toDateString()))
                 ->dailyAt('00:10')
                 ->name('arcana:olvidar-visitantes');
+
+            // Cupón de cumpleaños, once a day in the café's time zone
+            $schedule->command('arcana:cupones-cumpleanos')
+                ->dailyAt('00:05')
+                ->timezone((string) config('app.timezone'));
         });
     }
 }

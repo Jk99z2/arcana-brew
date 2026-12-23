@@ -302,7 +302,8 @@ class SeoTest extends TestCase
             ->assertSee('<title>Aviso de privacidad · Arcana Brew</title>', false)
             ->assertSee('<link rel="canonical" href="'.url('/aviso-de-privacidad').'">', false)
             ->assertSee('<h1>Aviso de privacidad</h1>', false)
-            ->assertSee('<strong>Ochoa Real Estate Services</strong>, con domicilio en Av. Principal 12, Manzanillo, Col.', false)
+            ->assertSee('<strong>Arcana Brew</strong>, con domicilio en Av. Principal 12, Manzanillo, Col.', false)
+            ->assertSee('Tarjeta de lealtad')
             ->assertSee('<strong><a href="mailto:inmobiliariaochoa@hotmail.com">inmobiliariaochoa@hotmail.com</a></strong>', false)
             ->assertSee('<a href="'.url('/').'">'.url('/').'</a> (Arcana Brew)', false)
             ->assertDontSee('{empresa}')
@@ -313,7 +314,7 @@ class SeoTest extends TestCase
     {
         $this->get('/terminos')->assertOk()
             ->assertSee('<h1>Términos y condiciones</h1>', false)
-            ->assertSee('operado por <strong>Ochoa Real Estate Services</strong>', false)
+            ->assertSee('operado por <strong>Arcana Brew</strong>', false)
             ->assertSee('<a href="/aviso-de-privacidad">aviso de privacidad</a>', false);
 
         foreach (['/', '/terminos', '/aviso-de-privacidad'] as $url) {

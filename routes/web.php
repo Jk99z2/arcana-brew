@@ -1,9 +1,11 @@
 <?php
 
+use App\Http\Controllers\CardController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\SeoController;
 use App\Http\Middleware\CountVisit;
+use App\Http\Middleware\NoIndex;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -30,4 +32,15 @@ Route::withoutMiddleware([
     Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
     Route::get('/llms.txt', [SeoController::class, 'llms']);
     Route::get('/site.webmanifest', [SeoController::class, 'manifest']);
+});
+
+// Tarjeta de lealtad: the one public area with a session (sign-up and login forms, CSRF).
+// Its cookie lives only under /tarjeta (App\Http\Middleware\CardSession).
+// /tarjeta is the address on the counter QR: sign up or log in, then «Mi tarjeta».
+Route::middleware(NoIndex::class)->prefix('tarjeta')->group(function () {
+    Route::get('/', [CardController::class, 'show'])->name('card');
+    Route::post('/registro', [CardController::class, 'register'])->middleware('throttle:tarjeta-registro')->name('card.register');
+    Route::post('/entrar', [CardController::class, 'login'])->middleware('throttle:tarjeta-entrar')->name('card.login');
+    Route::post('/salir', [CardController::class, 'logout'])->name('card.logout');
+    Route::get('/qr.png', [CardController::class, 'qr'])->name('card.qr');
 });

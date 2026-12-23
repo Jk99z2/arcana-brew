@@ -2,18 +2,43 @@
 
 namespace App\Models;
 
+use App\Support\Loyalty;
 use App\Support\OrderTotals;
+use Illuminate\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 /**
  * Cliente: a coworker (or anyone) who orders. Kept out of the Historial, like orders.
  * balance and owing_since are written only by App\Support\Ledger: balance > 0 is what they
  * owe on delivered orders, < 0 is money in their favor (a favor).
+ *
+ * Tarjeta de lealtad: a customer who signed up at /tarjeta logs in with phone + NIP (pin,
+ * the «customer» guard). qr_token is what their QR holds. Sellos and cupones: App\Support\Loyalty.
  */
-class Customer extends Model
+class Customer extends Model implements AuthenticatableContract
 {
-    protected $fillable = ['name', 'phone', 'area', 'credit_limit', 'notes', 'active'];
+    use Authenticatable;
+
+    public const MONTHS = [
+        1 => 'enero', 2 => 'febrero', 3 => 'marzo', 4 => 'abril', 5 => 'mayo', 6 => 'junio',
+        7 => 'julio', 8 => 'agosto', 9 => 'septiembre', 10 => 'octubre', 11 => 'noviembre', 12 => 'diciembre',
+    ];
+
+    /** Days in each month, February with the 29th (birthdays) */
+    public const MONTH_DAYS = [1 => 31, 2 => 29, 3 => 31, 4 => 30, 5 => 31, 6 => 30, 7 => 31, 8 => 31, 9 => 30, 10 => 31, 11 => 30, 12 => 31];
+
+    protected $fillable = ['name', 'phone', 'area', 'credit_limit', 'notes', 'active', 'birth_day', 'birth_month'];
+
+    protected $hidden = ['pin', 'remember_token', 'qr_token'];
+
+    /** The NIP is the password of the «customer» guard */
+    public function getAuthPasswordName(): string
+    {
+        return 'pin';
+    }
 
     protected function casts(): array
     {
@@ -22,6 +47,10 @@ class Customer extends Model
             'credit_limit' => 'decimal:2',
             'balance' => 'decimal:2',
             'owing_since' => 'datetime',
+            'birth_day' => 'integer',
+            'birth_month' => 'integer',
+            'pin' => 'hashed',
+            'registered_at' => 'datetime',
         ];
     }
 
@@ -33,6 +62,68 @@ class Customer extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function stamps(): HasMany
+    {
+        return $this->hasMany(Stamp::class);
+    }
+
+    public function rewards(): HasMany
+    {
+        return $this->hasMany(Reward::class);
+    }
+
+    public function loyaltyLog(): HasMany
+    {
+        return $this->hasMany(LoyaltyLog::class);
+    }
+
+    public function hasCard(): bool
+    {
+        return $this->registered_at !== null && $this->pin !== null;
+    }
+
+    /** "14 de febrero", or null */
+    public function birthdayLabel(): ?string
+    {
+        return $this->birth_day && $this->birth_month ? $this->birth_day.' de '.self::MONTHS[$this->birth_month] : null;
+    }
+
+    public static function validBirthday(mixed $day, mixed $month): bool
+    {
+        $day = filter_var($day, FILTER_VALIDATE_INT);
+        $month = filter_var($month, FILTER_VALIDATE_INT);
+
+        return $month !== false && $day !== false && isset(self::MONTH_DAYS[$month]) && $day >= 1 && $day <= self::MONTH_DAYS[$month];
+    }
+
+    /**
+     * 10 digits for a Mexican number («314 123 4567», «+52 1 314 123 4567» → 3141234567).
+     * Anything else keeps its digits; empty is null.
+     */
+    public static function normalizePhone(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+        if ($digits === '') {
+            return null;
+        }
+        if (strlen($digits) === 13 && str_starts_with($digits, '521')) {
+            return substr($digits, 3);
+        }
+        if (strlen($digits) === 12 && str_starts_with($digits, '52')) {
+            return substr($digits, 2);
+        }
+
+        return $digits;
+    }
+
+    /** "314 123 4567" */
+    public function phoneLabel(): string
+    {
+        $p = (string) $this->phone;
+
+        return strlen($p) === 10 ? substr($p, 0, 3).' '.substr($p, 3, 3).' '.substr($p, 6) : $p;
     }
 
     public function owes(): bool
@@ -64,8 +155,37 @@ class Customer extends Model
         static::saving(function (Customer $customer) {
             $customer->name = trim((string) $customer->name);
             $customer->area = filled($customer->area) ? trim($customer->area) : null;
-            $customer->phone = filled($customer->phone) ? trim($customer->phone) : null;
+            $customer->phone = self::normalizePhone($customer->phone);
             $customer->credit_limit = filled($customer->credit_limit) && $customer->credit_limit > 0 ? $customer->credit_limit : null;
+            if (! self::validBirthday($customer->birth_day, $customer->birth_month)) {
+                $customer->birth_day = null;
+                $customer->birth_month = null;
+            }
         });
+
+        // Birthday changed by the staff (customers can't change it): logged with who and when
+        static::updated(function (Customer $customer) {
+            if ($customer->wasChanged(['birth_day', 'birth_month']) && $customer->getOriginal('birth_month')) {
+                $before = $customer->getOriginal('birth_day').' de '.self::MONTHS[$customer->getOriginal('birth_month')];
+                Loyalty::log($customer->id, auth('web')->id(), 'birthday_changed', [
+                    'details' => 'Antes: '.$before.'. Ahora: '.($customer->birthdayLabel() ?? 'sin fecha'),
+                ]);
+            }
+        });
+
+        // Every customer gets a QR token, so a card can be shown or added to a wallet later
+        static::creating(function (Customer $customer) {
+            $customer->qr_token ??= self::newQrToken();
+        });
+    }
+
+    /** 64 random characters (letters and digits) */
+    public static function newQrToken(): string
+    {
+        do {
+            $token = Str::random(64);
+        } while (self::where('qr_token', $token)->exists());
+
+        return $token;
     }
 }

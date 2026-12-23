@@ -39,8 +39,11 @@ class LoyaltyCardTest extends DuskTestCase
                 ->select('birth_month', '2')
                 ->type('pin', '482913')
                 ->type('pin_confirmation', '482913')
-                ->check('privacy')
-                ->click('form[data-panel="registro"] button[type="submit"]')
+                // Centered first: at the bottom edge the sticky header or the viewport gets the click
+                ->script("document.querySelector('input[name=privacy]').scrollIntoView({block: 'center'})");
+            $browser->check('privacy')
+                ->script("document.querySelector('form[data-panel=registro] button[type=submit]').scrollIntoView({block: 'center'})");
+            $browser->click('form[data-panel="registro"] button[type="submit"]')
                 ->waitForText('Mi tarjeta')
                 ->assertSee('0 de 10 sellos')
                 ->assertPresent('.card-qr__img svg')
@@ -49,6 +52,7 @@ class LoyaltyCardTest extends DuskTestCase
             $browser->screenshot('tarjeta-mi-tarjeta-375');
 
             // «Ya tengo tarjeta» tab
+            $browser->script("document.querySelector('.card-foot').scrollIntoView({block: 'center'})");
             $browser->press('Salir')
                 ->waitForText('Ya tengo tarjeta')
                 ->assertVisible('form[data-panel="entrar"]')

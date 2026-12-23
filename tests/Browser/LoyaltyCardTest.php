@@ -33,16 +33,18 @@ class LoyaltyCardTest extends DuskTestCase
             $this->assertNoHorizontalOverflow($browser);
             $browser->screenshot('tarjeta-registro-375');
 
+            // The site scrolls smoothly (html { scroll-behavior: smooth }): WebDriver would click
+            // before the scroll ends, at the old position. Instant scrolling for the test.
+            $browser->script("document.documentElement.style.scrollBehavior = 'auto'");
             $browser->type('name', 'Ana López')
                 ->type('phone', '314 123 4567')
                 ->select('birth_day', '14')
                 ->select('birth_month', '2')
                 ->type('pin', '482913')
                 ->type('pin_confirmation', '482913')
-                // Centered first: at the bottom edge the sticky header or the viewport gets the click
-                ->script("document.querySelector('input[name=privacy]').scrollIntoView({block: 'center'})");
+                ->script("document.querySelector('input[name=privacy]').scrollIntoView({block: 'center', behavior: 'instant'})");
             $browser->check('privacy')
-                ->script("document.querySelector('form[data-panel=registro] button[type=submit]').scrollIntoView({block: 'center'})");
+                ->script("document.querySelector('form[data-panel=registro] button[type=submit]').scrollIntoView({block: 'center', behavior: 'instant'})");
             $browser->click('form[data-panel="registro"] button[type="submit"]')
                 ->waitForText('Mi tarjeta')
                 ->assertSee('0 de 10 sellos')
@@ -52,7 +54,7 @@ class LoyaltyCardTest extends DuskTestCase
             $browser->screenshot('tarjeta-mi-tarjeta-375');
 
             // «Ya tengo tarjeta» tab
-            $browser->script("document.querySelector('.card-foot').scrollIntoView({block: 'center'})");
+            $browser->script("document.documentElement.style.scrollBehavior = 'auto'; document.querySelector('.card-foot').scrollIntoView({block: 'center', behavior: 'instant'})");
             $browser->press('Salir')
                 ->waitForText('Ya tengo tarjeta')
                 ->assertVisible('form[data-panel="entrar"]')

@@ -32,6 +32,11 @@ services:
       APP_FALLBACK_LOCALE: en
       APP_TIMEZONE: ${APP_TIMEZONE:-America/Mexico_City}
       CAFE_WHATSAPP: ${CAFE_WHATSAPP:-523141234567}
+      # Avisos al celular (Web Push). Empty = the site works the same, without avisos.
+      # Make the pair once: deploy/bin/artisan arcana:claves-avisos
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       # Behind the tunnel: https from X-Forwarded-Proto, links and redirects from APP_URL
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-*}
       CAFE_FORCE_URL: ${CAFE_FORCE_URL:-true}

@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Http\Middleware\CanonicalHost;
 use App\Http\Middleware\CardSession;
 use App\Models\Customer;
+use App\Support\OrderAlerts;
 use App\Support\VisitCounter;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
@@ -68,12 +69,26 @@ class ArcanaServiceProvider extends ServiceProvider
             Limit::perHour(60)->by('entrar|'.$request->ip()),
         ]);
 
+        // Pedidos en línea: an office shares one IP, so per network is generous and per phone tight.
+        // The order's page asks for news every few seconds while it's open.
+        RateLimiter::for('pedido-nuevo', fn (Request $request) => [
+            Limit::perHour(40)->by('pedido|'.$request->ip()),
+            Limit::perHour(10)->by('pedido|'.Customer::normalizePhone((string) $request->input('phone'))),
+        ]);
+        RateLimiter::for('pedido-estado', fn (Request $request) => Limit::perMinute(300)->by('estado|'.$request->ip()));
+        RateLimiter::for('pedido-avisos', fn (Request $request) => Limit::perMinute(30)->by('avisos|'.$request->ip()));
+
         // Visitas: yesterday's visitor hashes are deleted after midnight even on a day without
         // visits (the first visit of a day also does it). Runs from the schedule:run cron.
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
             $schedule->call(fn () => VisitCounter::forgetBefore(now()->toDateString()))
                 ->dailyAt('00:10')
                 ->name('arcana:olvidar-visitantes');
+
+            // Avisos: closed orders stop being followed, unused customer phones are forgotten
+            $schedule->call(fn () => OrderAlerts::prune())
+                ->dailyAt('03:30')
+                ->name('arcana:limpiar-avisos');
 
             // Cupón de cumpleaños, once a day in the café's time zone
             $schedule->command('arcana:cupones-cumpleanos')

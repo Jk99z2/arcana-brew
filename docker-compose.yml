@@ -18,6 +18,10 @@ services:
       APP_TIMEZONE: ${APP_TIMEZONE:-America/Mexico_City}
       APP_FALLBACK_LOCALE: en
       CAFE_WHATSAPP: ${CAFE_WHATSAPP:-523141234567}
+      # Avisos al celular (Web Push): php artisan arcana:claves-avisos makes the pair
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       # Menu, site settings and admin users (Filament) live in MySQL
       DB_CONNECTION: mysql
       DB_HOST: db
@@ -40,6 +44,9 @@ services:
       - ./app/Http/Controllers/PageController.php:/var/www/app/app/Http/Controllers/PageController.php
       - ./app/Http/Controllers/CardController.php:/var/www/app/app/Http/Controllers/CardController.php
       - ./app/Http/Controllers/SeoController.php:/var/www/app/app/Http/Controllers/SeoController.php
+      - ./app/Http/Controllers/OnlineOrderController.php:/var/www/app/app/Http/Controllers/OnlineOrderController.php
+      - ./app/Http/Controllers/PwaController.php:/var/www/app/app/Http/Controllers/PwaController.php
+      - ./app/Http/Controllers/AdminPushController.php:/var/www/app/app/Http/Controllers/AdminPushController.php
       - ./app/Http/Middleware:/var/www/app/app/Http/Middleware
       - ./app/Filament:/var/www/app/app/Filament
       - ./app/Models:/var/www/app/app/Models

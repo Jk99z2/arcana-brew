@@ -4,11 +4,13 @@ namespace App\Models;
 
 use App\Support\Ledger;
 use App\Support\Loyalty;
+use App\Support\OrderAlerts;
 use App\Support\OrderCode;
 use App\Support\OrderTotals;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
@@ -27,11 +29,21 @@ class Order extends Model
     /** Still to prepare or deliver: can be edited */
     public const OPEN = ['nuevo', 'listo'];
 
-    public const SOURCES = ['panel' => 'En persona', 'whatsapp' => 'WhatsApp'];
+    public const SOURCES = ['panel' => 'En persona', 'whatsapp' => 'WhatsApp', 'web' => 'En línea'];
+
+    /** What the customer reads on /pedido/{token} for each status */
+    public const CUSTOMER_STATUSES = [
+        'nuevo' => 'Recibido',
+        'listo' => 'Listo para recoger',
+        'entregado' => 'Entregado',
+        'cancelado' => 'Cancelado',
+    ];
 
     public const PAYMENT_STATUSES = ['pagado' => 'Pagado', 'parcial' => 'Parcial', 'pendiente' => 'Pendiente'];
 
-    protected $fillable = ['code', 'customer_id', 'customer_name', 'source', 'status', 'total', 'notes', 'created_by'];
+    protected $fillable = ['code', 'customer_id', 'customer_name', 'customer_phone', 'source', 'status', 'total', 'notes', 'created_by'];
+
+    protected $hidden = ['public_token'];
 
     protected $attributes = ['status' => 'nuevo', 'source' => 'panel', 'total' => 0, 'paid' => 0];
 
@@ -40,6 +52,7 @@ class Order extends Model
         return [
             'total' => 'decimal:2',
             'paid' => 'decimal:2',
+            'ready_at' => 'datetime',
             'delivered_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
@@ -64,6 +77,32 @@ class Order extends Model
     public function stamps(): HasMany
     {
         return $this->hasMany(Stamp::class);
+    }
+
+    /** Phones following this order (avisos to the customer) */
+    public function pushSubscriptions(): BelongsToMany
+    {
+        return $this->belongsToMany(PushSubscription::class);
+    }
+
+    /** Placed by the customer from the menu page (Pedidos en línea) */
+    public function isOnline(): bool
+    {
+        return $this->source === 'web' && $this->public_token !== null;
+    }
+
+    /** Where the customer follows the order; null for orders taken in the admin */
+    public function trackingUrl(): ?string
+    {
+        return $this->public_token ? route('order.show', $this->public_token) : null;
+    }
+
+    /** "314 123 4567" */
+    public function phoneLabel(): ?string
+    {
+        $p = (string) $this->customer_phone;
+
+        return $p === '' ? null : (strlen($p) === 10 ? substr($p, 0, 3).' '.substr($p, 3, 3).' '.substr($p, 6) : $p);
     }
 
     public function allocations(): HasMany
@@ -171,7 +210,9 @@ class Order extends Model
     public function markReady(): void
     {
         $this->assertOpen();
-        $this->update(['status' => 'listo']);
+        $this->status = 'listo';
+        $this->ready_at = now();
+        $this->save();
     }
 
     public function markDelivered(): void
@@ -225,6 +266,9 @@ class Order extends Model
 
             // Tarjeta de lealtad: delivered → sellos; cancelled → sellos undone, canjes released
             Loyalty::orderSaved($order);
+
+            // Avisos al celular: «Pedido nuevo» to the staff, status changes to the customer
+            OrderAlerts::orderSaved($order);
         });
     }
 }

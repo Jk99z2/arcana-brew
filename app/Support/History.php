@@ -38,6 +38,7 @@ class History
         'available' => 'Disponible', 'category' => 'Categoría',
         'cost' => 'Costo', 'temperature' => 'Temperatura', 'container' => 'Envase', 'variants' => 'Presentaciones',
         'margin_low' => 'Ventas: margen bajo', 'margin_mid' => 'Ventas: margen bueno',
+        'online_orders' => 'Ventas: pedidos en línea',
     ];
 
     /** Subjects of the Historial: what each kind of revision is about */

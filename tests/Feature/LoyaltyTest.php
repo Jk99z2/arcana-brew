@@ -409,11 +409,108 @@ class LoyaltyTest extends TestCase
         Customer::create(['name' => 'Otra Ana', 'phone' => '(314) 123 4567']);
     }
 
+    // --- Compras anteriores ----------------------------------------------------------------
+
+    /** Delivered orders from before the tarjeta: no sello rows */
+    private function pastSales(int $count): void
+    {
+        $this->sales($count);
+        Stamp::query()->delete();
+        Reward::query()->delete();
+    }
+
+    public function test_past_delivered_orders_get_their_stamps_once(): void
+    {
+        $this->pastSales(11);
+        $beto = Customer::create(['name' => 'Beto', 'phone' => '3140000001']);
+        $betoOrder = $this->sale(customer: $beto);
+        Stamp::where('order_id', $betoOrder->id)->delete();
+        $open = $this->sale(delivered: false);
+
+        $past = Loyalty::unstampedOrders($this->ana);
+        $this->assertCount(11, $past);
+        $this->assertNotContains($open->id, $past->pluck('id'));
+
+        // Beto's order can't be stamped through Ana
+        $added = Loyalty::stampPastOrders($this->ana, [...$past->pluck('id')->all(), $betoOrder->id, $open->id], $this->admin->id);
+
+        $this->assertSame(11, $added);
+        $this->assertSame(0, Stamp::where('order_id', $betoOrder->id)->count());
+        $this->assertSame(['stamps' => 11, 'on_card' => 1, 'needed' => 10, 'cards' => 1, 'owed' => 0], Loyalty::progress($this->ana));
+        $this->assertSame($this->admin->id, Stamp::first()->created_by);
+        $this->assertSame('past_orders_stamped', LoyaltyLog::sole()->action);
+
+        // Never twice
+        $this->assertCount(0, Loyalty::unstampedOrders($this->ana));
+        $this->assertSame(0, Loyalty::stampPastOrders($this->ana, $past->pluck('id')->all(), $this->admin->id));
+        $this->assertSame(11, Stamp::count());
+    }
+
+    public function test_an_order_whose_stamp_was_undone_is_not_offered_again(): void
+    {
+        $order = $this->sale();
+        Loyalty::voidStamp(Stamp::sole(), $this->admin->id, 'Error');
+
+        $this->assertCount(0, Loyalty::unstampedOrders($this->ana));
+        $this->assertSame(0, Loyalty::stampPastOrders($this->ana, [$order->id], $this->admin->id));
+    }
+
+    public function test_manual_purchases_add_stamps_with_date_and_note_and_reach_coupons(): void
+    {
+        $added = Loyalty::addManualStamps($this->ana, 12, '2026-11-15', 'Libreta de noviembre', $this->admin->id);
+
+        $this->assertSame(12, $added);
+        $stamp = Stamp::first();
+        $this->assertNull($stamp->order_id);
+        $this->assertSame('2026-11-15', $stamp->purchased_on->toDateString());
+        $this->assertSame('Libreta de noviembre', $stamp->note);
+        $this->assertSame($this->admin->id, $stamp->created_by);
+        $this->assertSame(['stamps' => 12, 'on_card' => 2, 'needed' => 10, 'cards' => 1, 'owed' => 0], Loyalty::progress($this->ana));
+        $this->assertStringContainsString('12 sellos del 15 de noviembre de 2026: Libreta de noviembre', LoyaltyLog::where('action', 'manual_stamps')->sole()->details);
+
+        // Undone like any other sello
+        Loyalty::voidStamp($stamp, $this->admin->id, 'Me equivoqué');
+        $this->assertSame(11, Loyalty::progress($this->ana)['stamps']);
+
+        // Orders still stamp normally next to manual sellos
+        $this->sale();
+        $this->assertSame(12, Loyalty::progress($this->ana)['stamps']);
+    }
+
+    public function test_manual_purchases_are_checked(): void
+    {
+        foreach ([[0, null], [Loyalty::MAX_MANUAL + 1, null], ['dos', null], [1, now()->addDay()->toDateString()]] as [$count, $day]) {
+            try {
+                Loyalty::addManualStamps($this->ana, $count, $day, null, $this->admin->id);
+                $this->fail("Accepted $count sellos on ".($day ?? 'today'));
+            } catch (ValidationException) {
+            }
+        }
+        $this->assertSame(0, Stamp::count());
+    }
+
+    public function test_staff_add_past_and_manual_purchases_from_the_page(): void
+    {
+        $this->pastSales(3);
+        $this->actingAs($this->admin);
+
+        Livewire::test(Lealtad::class, ['customerId' => $this->ana->id])
+            ->assertSee('Tiene 3 pedidos entregados sin sello')
+            ->callAction('pastOrders', data: ['orders' => Loyalty::unstampedOrders($this->ana)->pluck('id')->all()])
+            ->assertHasNoActionErrors()
+            ->callAction('manualStamps', data: ['count' => 2, 'purchased_on' => '2026-12-01', 'note' => 'Antes de la app'])
+            ->assertHasNoActionErrors()
+            ->assertSee('Compra a mano: Antes de la app')
+            ->assertDontSee('sin sello');
+
+        $this->assertSame(5, Loyalty::progress($this->ana)['stamps']);
+    }
+
     // --- Actualización (migración) ----------------------------------------------------------
 
     public function test_update_normalizes_phones_gives_tokens_and_renames_the_privacy_notice(): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();
         DB::table('customers')->delete();
         DB::table('customers')->insert([
             ['name' => 'Ana', 'phone' => '+52 314 123 4567', 'created_at' => now(), 'updated_at' => now()],
@@ -434,7 +531,7 @@ class LoyaltyTest extends TestCase
 
     public function test_update_keeps_an_edited_privacy_notice_and_stops_on_duplicate_phones(): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();
         DB::table('settings')->insert(['key' => 'privacy_text', 'value' => json_encode('Mi aviso'), 'created_at' => now(), 'updated_at' => now()]);
         DB::table('customers')->delete();
         DB::table('customers')->insert([

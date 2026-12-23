@@ -7,6 +7,7 @@ use App\Filament\Resources\Orders\OrderResource;
 use App\Models\Customer;
 use App\Models\LoyaltyLog;
 use App\Models\MenuItemVariant;
+use App\Models\Order;
 use App\Models\Reward;
 use App\Models\Stamp;
 use App\Support\Loyalty;
@@ -14,6 +15,8 @@ use App\Support\OrderTotals;
 use App\Support\QrImage;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -26,7 +29,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * Tarjeta de lealtad, staff side: find a customer by scanning their QR with the phone camera
  * or by phone, then record a sale (the caja, with the customer chosen), canjear a coupon,
- * or undo a sello or a canje (with a reason, kept in the bitácora).
+ * or undo a sello or a canje (with a reason, kept in the bitácora). Purchases from before the
+ * tarjeta: «Sellos de pedidos anteriores» (delivered orders without a sello) and «Agregar compras
+ * a mano» (purchases that aren't orders in the app).
  */
 class Lealtad extends Page
 {
@@ -132,6 +137,7 @@ class Lealtad extends Page
             'available' => $customer->rewards()->available()->orderByRaw('expires_at is null')->orderBy('expires_at')->get(),
             'used' => $customer->rewards()->whereNotNull('redeemed_at')->with('orderItem.order', 'redeemer')->latest('redeemed_at')->limit(5)->get(),
             'stamps' => $customer->stamps()->with('order', 'creator', 'voider')->latest('id')->limit(15)->get(),
+            'unstamped' => Loyalty::unstampedOrders($customer)->count(),
             'log' => $customer->loyaltyLog()->with('user')->latest('id')->limit(10)->get(),
             'saleUrl' => OrderResource::getUrl('create', ['cliente' => $customer->id]),
             'editUrl' => CustomerResource::getUrl('edit', ['record' => $customer]),
@@ -191,6 +197,83 @@ class Lealtad extends Page
                 Notification::make()->success()
                     ->title($reward->label().' canjeado')
                     ->body($order->code.' · '.$order->summary())
+                    ->send();
+            });
+    }
+
+    /** Delivered orders of this customer that have no sello (from before the tarjeta) */
+    public function pastOrdersAction(): Action
+    {
+        return Action::make('pastOrders')
+            ->label('Sellos de pedidos anteriores')
+            ->icon(Heroicon::OutlinedClock)
+            ->color('gray')
+            ->modalHeading('Sellos de pedidos anteriores')
+            ->modalDescription('Pedidos entregados de este cliente que no tienen sello (por ejemplo, de antes de la tarjeta). Cada uno da su sello, como si se entregara hoy; un pedido nunca da sello dos veces.')
+            ->modalSubmitActionLabel('Dar sellos')
+            ->schema(fn () => [
+                CheckboxList::make('orders')
+                    ->label('Pedidos')
+                    ->options(fn () => ($c = $this->customer()) ? Loyalty::unstampedOrders($c)->mapWithKeys(fn (Order $o) => [
+                        $o->id => $o->code.' · '.$o->delivered_at?->locale('es')->isoFormat('D MMM YYYY').' · '.$o->summary().' · '.OrderTotals::format($o->total),
+                    ])->all() : [])
+                    ->default(fn () => ($c = $this->customer()) ? Loyalty::unstampedOrders($c)->pluck('id')->all() : [])
+                    ->bulkToggleable()
+                    ->required(),
+            ])
+            ->action(function (array $data) {
+                $customer = $this->customer();
+                if (! $customer) {
+                    return;
+                }
+                $added = Loyalty::stampPastOrders($customer, $data['orders'] ?? [], auth()->id());
+                Notification::make()->success()
+                    ->title($added === 1 ? '1 sello agregado' : "$added sellos agregados")
+                    ->body(Loyalty::progress($customer)['on_card'].' de '.Loyalty::stampsNeeded().' en su tarjeta.')
+                    ->send();
+            });
+    }
+
+    /** Sellos for purchases that aren't orders in the app (before the app, a paper note…) */
+    public function manualStampsAction(): Action
+    {
+        return Action::make('manualStamps')
+            ->label('Agregar compras a mano')
+            ->icon(Heroicon::OutlinedPencilSquare)
+            ->color('gray')
+            ->modalHeading('Agregar compras a mano')
+            ->modalDescription(fn () => 'Para compras que no están en Pedidos. '
+                .(Loyalty::mode() === 'drink' ? 'Va 1 sello por bebida.' : 'Va 1 sello por compra.')
+                .' Si el pedido sí está en Pedidos, usa «Sellos de pedidos anteriores».')
+            ->modalSubmitActionLabel('Agregar sellos')
+            ->schema([
+                TextInput::make('count')
+                    ->label(fn () => Loyalty::mode() === 'drink' ? 'Bebidas' : 'Compras')
+                    ->helperText('Cuántos sellos agregar.')
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(Loyalty::MAX_MANUAL)
+                    ->default(1)
+                    ->required(),
+                DatePicker::make('purchased_on')
+                    ->label('Fecha de la compra')
+                    ->default(now())
+                    ->maxDate(now())
+                    ->required(),
+                TextInput::make('note')
+                    ->label('Nota')
+                    ->placeholder('Ej. compras de noviembre, de la libreta')
+                    ->maxLength(200),
+            ])
+            ->action(function (array $data) {
+                $customer = $this->customer();
+                if (! $customer) {
+                    return;
+                }
+                $added = Loyalty::addManualStamps($customer, $data['count'], $data['purchased_on'], $data['note'] ?? null, auth()->id());
+                Notification::make()->success()
+                    ->title($added === 1 ? '1 sello agregado' : "$added sellos agregados")
+                    ->body(Loyalty::progress($customer)['on_card'].' de '.Loyalty::stampsNeeded().' en su tarjeta.')
                     ->send();
             });
     }

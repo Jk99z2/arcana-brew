@@ -60,6 +60,12 @@ class Order extends Model
         return $this->hasMany(Payment::class);
     }
 
+    /** Sellos de la tarjeta de lealtad this order earned (voided ones included) */
+    public function stamps(): HasMany
+    {
+        return $this->hasMany(Stamp::class);
+    }
+
     public function allocations(): HasMany
     {
         return $this->hasMany(PaymentAllocation::class);

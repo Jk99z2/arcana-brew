@@ -4,9 +4,11 @@ namespace App\Providers\Filament;
 
 use App\Filament\Pages\Novedades;
 use App\Filament\Pages\Tablero;
+use App\Http\Controllers\AdminPushController;
 use App\Http\Controllers\PreviewController;
 use App\Http\Middleware\NoIndex;
 use App\Support\CafeSettings;
+use App\Support\WebPush;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -49,7 +51,15 @@ class AdminPanelProvider extends PanelProvider
             // Vista previa iframe (see App\Filament\Concerns\HasLivePreview)
             ->authenticatedRoutes(function () {
                 Route::get('preview', PreviewController::class)->name('preview');
+                // The bell: «Pedido nuevo» avisos on this phone (App\Http\Controllers\AdminPushController)
+                Route::post('avisos', [AdminPushController::class, 'subscribe'])->name('push.subscribe');
+                Route::post('avisos/quitar', [AdminPushController::class, 'unsubscribe'])->name('push.unsubscribe');
+                Route::post('avisos/estado', [AdminPushController::class, 'status'])->name('push.status');
             })
+            // The bell next to the user menu, and the service worker it needs
+            ->renderHook(PanelsRenderHook::USER_MENU_BEFORE, fn () => view('filament.push-bell', [
+                'publicKey' => WebPush::publicKey(),
+            ]))
             // Current version under the navigation, linking to Novedades
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => Blade::render(
                 '<a href="{{ $url }}" class="arcana-version">Versión {{ $version }}</a>'

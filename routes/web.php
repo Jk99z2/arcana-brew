@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\CardController;
 use App\Http\Controllers\MenuController;
+use App\Http\Controllers\OnlineOrderController;
 use App\Http\Controllers\PageController;
+use App\Http\Controllers\PwaController;
 use App\Http\Controllers\SeoController;
 use App\Http\Middleware\CountVisit;
 use App\Http\Middleware\NoIndex;
@@ -32,6 +34,21 @@ Route::withoutMiddleware([
     Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
     Route::get('/llms.txt', [SeoController::class, 'llms']);
     Route::get('/site.webmanifest', [SeoController::class, 'manifest']);
+
+    // The site as an app: service worker (avisos) and the install guide
+    Route::get('/sw.js', [PwaController::class, 'worker'])->name('pwa.worker');
+    Route::get('/instalar', [PwaController::class, 'install'])->name('install');
+
+    // Pedidos en línea: no session either. The secret address of each order lets the customer
+    // follow it, cancel it while it's Nuevo and turn its avisos on (OnlineOrderController).
+    Route::post('/pedido', [OnlineOrderController::class, 'store'])->middleware('throttle:pedido-nuevo')->name('order.store');
+    Route::middleware(NoIndex::class)->prefix('pedido/{token}')->where(['token' => '[A-Za-z0-9]{32,48}'])->group(function () {
+        Route::get('/', [OnlineOrderController::class, 'show'])->name('order.show');
+        Route::get('/estado', [OnlineOrderController::class, 'status'])->middleware('throttle:pedido-estado')->name('order.status');
+        Route::post('/cancelar', [OnlineOrderController::class, 'cancel'])->middleware('throttle:pedido-avisos')->name('order.cancel');
+        Route::post('/avisos', [OnlineOrderController::class, 'subscribe'])->middleware('throttle:pedido-avisos')->name('order.subscribe');
+        Route::post('/avisos/quitar', [OnlineOrderController::class, 'unsubscribe'])->middleware('throttle:pedido-avisos')->name('order.unsubscribe');
+    });
 });
 
 // Tarjeta de lealtad: the one public area with a session (sign-up and login forms, CSRF).

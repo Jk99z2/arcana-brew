@@ -565,7 +565,7 @@ class LoyaltyTest extends TestCase
 
     public function test_update_normalizes_phones_gives_tokens_and_renames_the_privacy_notice(): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--step' => 3])->assertSuccessful();
         DB::table('customers')->delete();
         DB::table('customers')->insert([
             ['name' => 'Ana', 'phone' => '+52 314 123 4567', 'created_at' => now(), 'updated_at' => now()],
@@ -586,7 +586,7 @@ class LoyaltyTest extends TestCase
 
     public function test_update_keeps_an_edited_privacy_notice_and_stops_on_duplicate_phones(): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--step' => 3])->assertSuccessful();
         DB::table('settings')->insert(['key' => 'privacy_text', 'value' => json_encode('Mi aviso'), 'created_at' => now(), 'updated_at' => now()]);
         DB::table('customers')->delete();
         DB::table('customers')->insert([

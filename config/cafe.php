@@ -45,6 +45,24 @@ return [
         'free_coffee_max'   => null,
     ],
 
+    // Pedidos en línea: customers order from the menu page and follow it at /pedido/{código secreto}.
+    // Turned on and off in Sitio › Ventas. Payment is at pickup, as always.
+    'online' => [
+        'max_lines'          => 20,   // different products in one order
+        'max_qty'            => 20,   // of each product
+        'max_open_per_phone' => 3,    // open orders (Nuevo or Listo) one phone can have at a time
+        'poll_seconds'       => 5,    // how often an open order's page asks for news
+    ],
+
+    // Avisos al celular (Web Push, App\Support\WebPush). Without both keys the site works the same
+    // and simply doesn't offer avisos. Make the pair once with `php artisan arcana:claves-avisos`
+    // and put it in .env. subject: mailto: or https: contact for the push services (default APP_URL).
+    'push' => [
+        'public_key'  => env('VAPID_PUBLIC_KEY', ''),
+        'private_key' => env('VAPID_PRIVATE_KEY', ''),
+        'subject'     => env('VAPID_SUBJECT', ''),
+    ],
+
     'socials'   => [
         'instagram' => 'https://instagram.com/',
         'facebook'  => 'https://facebook.com/',

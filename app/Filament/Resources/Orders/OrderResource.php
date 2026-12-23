@@ -85,6 +85,8 @@ class OrderResource extends Resource
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['items', 'creator']))
             ->defaultSort('created_at', 'desc')
+            // Pedidos en línea arrive on their own: the list checks for them every 10 seconds
+            ->poll('10s')
             ->emptyStateHeading('No hay pedidos aquí')
             ->emptyStateDescription('Registra uno con «Nuevo pedido».')
             ->recordUrl(fn (Order $record) => self::getUrl('view', ['record' => $record]))
@@ -98,7 +100,11 @@ class OrderResource extends Resource
                     ->label('Cliente')
                     ->state(fn (Order $record) => $record->customerLabel())
                     ->searchable(query: fn (Builder $query, string $search) => $query->where('customer_name', 'like', "%{$search}%"))
-                    ->description(fn (Order $record) => $record->source === 'whatsapp' ? 'WhatsApp' : null),
+                    ->description(fn (Order $record) => match ($record->source) {
+                        'whatsapp' => 'WhatsApp',
+                        'web' => 'En línea'.($record->phoneLabel() ? ' · '.$record->phoneLabel() : ''),
+                        default => null,
+                    }),
                 TextColumn::make('items_summary')
                     ->label('Pedido')
                     ->state(fn (Order $record) => $record->items->map->summary()->all())
@@ -245,6 +251,18 @@ class OrderResource extends Resource
             Section::make('Detalles')->schema([
                 Grid::make(['default' => 1, 'md' => 2])->schema([
                     TextEntry::make('notes')->label('Notas')->placeholder('Sin notas'),
+                    TextEntry::make('customer_phone')
+                        ->label('Celular')
+                        ->state(fn (Order $record) => $record->phoneLabel())
+                        ->url(fn (Order $record) => $record->customer_phone ? 'https://wa.me/52'.$record->customer_phone : null, shouldOpenInNewTab: true)
+                        ->helperText('Toca para escribirle por WhatsApp.')
+                        ->visible(fn (Order $record) => filled($record->customer_phone)),
+                    TextEntry::make('tracking')
+                        ->label('Página del cliente')
+                        ->state(fn (Order $record) => $record->pushSubscriptions()->exists()
+                            ? 'Tiene avisos activados: le llega un aviso al marcarlo Listo, al cancelarlo o si cambias sus productos.'
+                            : 'Sin avisos: el cliente ve los cambios si tiene abierta la página de su pedido.')
+                        ->visible(fn (Order $record) => $record->isOnline()),
                     TextEntry::make('created_at')
                         ->label('Registrado')
                         ->state(fn (Order $record) => $record->created_at?->locale('es')->isoFormat('D [de] MMMM, h:mm a')

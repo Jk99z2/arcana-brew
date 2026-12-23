@@ -5,6 +5,19 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.18.0',
+        'date'    => '2026-12-23',
+        'title'   => 'Pedidos en línea y avisos al celular',
+        'items'   => [
+            'Los clientes hacen su pedido desde la página: escriben su nombre y celular y tocan «Hacer mi pedido». Pagan al recoger. El botón de WhatsApp sigue como segunda opción.',
+            'Los pedidos de la página llegan solos a Pedidos como Nuevo, con «En línea» y el celular. La lista se actualiza cada 10 segundos.',
+            'Cada cliente sigue su pedido en vivo en su propia página: Recibido, Listo para recoger, Entregado o Cancelado. Mientras está Nuevo, puede cancelarlo.',
+            'Avisos al celular: toca la campana del panel para recibir un aviso con cada pedido nuevo. El cliente puede pedir que le avisemos cuando su pedido esté listo. En iPhone, desde la app agregada a la pantalla de inicio.',
+            'Nueva página «Instalar la app» con los pasos para Android y iPhone (enlace en el pie de página).',
+            'Sitio → Ventas → «Recibir pedidos desde la página» enciende o pausa los pedidos en línea.',
+        ],
+    ],
+    [
         'version' => '1.17.0',
         'date'    => '2026-12-23',
         'title'   => 'Quién tiene tarjeta',

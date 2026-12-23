@@ -92,6 +92,8 @@ class CafeSettings
             'margin_mid'   => 50,
             // Pedidos: first part of the order code (A-1220-7K)
             'order_code_prefix' => 'A',
+            // Pedidos en línea: customers can order from the menu page (off = WhatsApp only)
+            'online_orders' => true,
         ];
     }
 
@@ -136,6 +138,7 @@ class CafeSettings
         $s['order_code_prefix'] = preg_match(OrderCode::PREFIX_RULE, $prefix) ? $prefix : 'A';
         // …and the month and day of the café's time zone, not the phone's
         $s['timezone'] = (string) config('app.timezone');
+        $s['online_orders'] = (bool) ($s['online_orders'] ?? true);
 
         // The default hero also has a WebP copy (img/hero-dog.webp) served through <picture>
         $s['hero_webp'] = $s['hero_image'] ? null : 'img/hero-dog.webp';

@@ -20,12 +20,12 @@ Al entrar ves el **Tablero**. En el menú lateral están estas secciones:
 | Sección | Para qué sirve |
 | --- | --- |
 | **Tablero** | Ventas de hoy y de la semana, lo que deben los clientes, visitas a la página, lo cobrado hoy por cada socio y lo más vendido |
-| **Pedidos** | Registrar pedidos y ventas (la caja), marcarlos listos, entregados o cancelados |
+| **Pedidos** | Pedidos que llegan solos desde la página y los que registras tú (la caja); marcarlos listos, entregados o cancelados |
 | **Lealtad** | Tarjeta de lealtad: escanear el QR del cliente o buscarlo por celular, sus sellos, canjear cupones y deshacer |
 | **Clientes** | Compañeros y clientes que piden, con sus pedidos |
 | **Cobros** | Todos los pagos recibidos, con filtros |
 | **Reportes** | Ventas por día, producto, presentación y socio, cobros por forma de pago y visitas a la página, con descarga en CSV |
-| **Sitio** | Datos del negocio, portada, colores, niveles de margen y código de pedido |
+| **Sitio** | Datos del negocio, portada, colores, pedidos en línea, niveles de margen y código de pedido |
 | **Menú** | Productos, presentaciones (botella, vaso…), precios, costos y fotos |
 | **Recetas** | Recetas de cada presentación, en texto o en un archivo |
 | **Historial** | Ver y deshacer cambios |
@@ -73,13 +73,35 @@ Tiene seis pestañas. Al terminar, presiona **Guardar cambios** (o Ctrl+S). **Ve
 - **Original** junto a cada color lo regresa al color de fábrica.
 
 **Ventas**
+- **Pedidos en línea** → **Recibir pedidos desde la página**: encendido, los clientes hacen su pedido desde el carrito de la página (ver «Pedidos en línea» abajo). Apagado, el carrito solo ofrece mandarlo por WhatsApp, como antes; úsalo cuando no estén atendiendo. Esta sección también dice si los avisos al celular están listos en el servidor.
 - **Niveles de margen**: con qué colores se ve el margen de cada presentación en la tabla del Menú. Menos del margen bajo, rojo; desde el margen bueno, verde; entre los dos, ámbar. Vienen como en la hoja de costos: 30 % y 50 %.
 - **Prefijo del código de pedido**: cada pedido recibe un código corto como `A-1220-7K` (prefijo, mes y día, y dos letras o números; los que mandan desde la página por WhatsApp traen tres, como `A-1220-7KM`). De 1 a 3 letras o números; viene con `A`.
-- Nada de esta pestaña aparece en la página pública.
+- Los niveles de margen y el prefijo no aparecen en la página pública.
 
 ## Pedidos
 
-Los pedidos se registran aquí, en el panel. La página pública no cambia: sigue mandando los pedidos por WhatsApp, y ustedes los pegan en el panel con **Pegar de WhatsApp** o los capturan en la caja.
+Los pedidos llegan de tres formas: los clientes los hacen **desde la página** (llegan solos, ver «Pedidos en línea»), los mandan **por WhatsApp** (los pegas con **Pegar de WhatsApp**) o los capturas tú en la **caja**.
+
+**Pedidos en línea**
+- En el carrito de la página, el cliente escribe su nombre y su celular (10 dígitos) y toca **Hacer mi pedido**. No necesita cuenta. Paga al recoger, en efectivo o transferencia, como siempre. El botón de WhatsApp sigue ahí como segunda opción.
+- El pedido aparece en **Pedidos** como **Nuevo**, con **En línea** y el celular debajo del nombre. La lista se actualiza sola cada 10 segundos; no hace falta recargar.
+- Los precios salen del menú de ese momento, nunca de lo que mande el teléfono. Solo se puede pedir lo que está encendido en la página (los precios de termo no aparecen).
+- Si el celular ya está en **Clientes**, el pedido queda a nombre de ese cliente: al entregarlo gana su sello y, si no paga, va a su cuenta. Si escribió otro nombre, queda en las notas («Nombre en la página: …»).
+- El cliente ve su pedido en vivo en su propia página (un enlace secreto): **Recibido**, **Listo para recoger**, **Entregado** o **Cancelado**, con los productos y el total. Cuando lo marcas **Listo**, lo editas o lo cancelas, su página cambia sola en unos segundos.
+- Mientras está **Nuevo**, el cliente puede cancelarlo desde su página (queda con el motivo «El cliente lo canceló desde la página»). Ya en Listo, solo ustedes.
+- Para que no llenen la lista de pedidos falsos: hasta 20 productos distintos y 20 de cada uno por pedido, y hasta 3 pedidos abiertos por celular.
+- Al ver un pedido en línea, **Celular** abre un chat de WhatsApp con el cliente, y **Página del cliente** dice si tiene los avisos activados.
+- Para pausar los pedidos en línea: **Sitio** → **Ventas** → **Recibir pedidos desde la página**.
+
+**Avisos al celular**
+- **A ti**: en el panel, toca la **campana** (arriba, junto a tu usuario) y luego **Permitir**. Te llega un aviso de prueba y, desde entonces, uno con cada pedido nuevo de la página y cuando un cliente cancela. Se activa por teléfono: hazlo en cada celular donde quieras recibirlos. Tócala otra vez para apagarlos.
+- **Al cliente**: en la página de su pedido toca **Avisarme cuando esté listo** y **Permitir**. Le llega un aviso cuando lo marcas **Listo**, si lo cancelas (con el motivo) o si cambias sus productos.
+- **iPhone**: los avisos solo llegan si la página está agregada a la pantalla de inicio (iOS 16.4 o más nuevo) y se abre desde ese ícono. **Android**: funcionan desde Chrome, sin instalar nada.
+- Los avisos necesitan las claves del servidor (las pone quien instaló el sitio; ver la Parte 2). Sin ellas, todo lo demás funciona igual y simplemente no se ofrecen avisos.
+
+**Instalar como app**
+- La página **/instalar** (enlace «Instalar la app» en el pie de página) explica paso a paso cómo agregar el sitio a la pantalla de inicio en Android y en iPhone. En Android aparece además un botón **Instalar ahora**.
+- Para recibir avisos en tu iPhone: instala la app, ábrela, entra a `/admin` dentro de ella y toca la campana.
 
 **Pegar de WhatsApp**
 - En WhatsApp, mantén presionado el mensaje del pedido y cópialo. En **Pedidos** (o en **Nuevo pedido**) toca **Pegar de WhatsApp**, pégalo y toca **Armar pedido**.
@@ -312,6 +334,9 @@ Admin        /admin → Filament panel (AdminPanelProvider)
                Tablero    Pages/Tablero (home)  → Widgets/*  ─┐
                Reportes   Pages/Reportes        → ────────────┴→ App\Support\Reports (read only)
                Pedidos    Resources/Orders      → OrderBook::save() (caja) → orders + order_items
+Online order POST /pedido → OnlineOrderController → OrderBook::save() → OrderAlerts (Web Push to staff)
+             GET  /pedido/{token}[/estado] → live order page, polled every 5 s
+Service wkr  GET  /sw.js, /instalar → PwaController (pwa.sw, pwa.install)
                Clientes   Resources/Customers   → Customer (balance), Registrar abono → Ledger
                Cobros     Resources/Payments    → Ledger::record() / void() → payments + payment_allocations
                Sitio      Pages/ManageSite      → CafeSettings::save()  ─┐
@@ -363,6 +388,16 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
   - QR images: `App\Support\QrImage` (`chillerlan/php-qrcode` ^5, installed in `docker/Dockerfile`; PNG via GD, SVG inline).
   - Rules in `config/cafe.php` › `loyalty`: `stamps_needed` (`CAFE_LOYALTY_STAMPS`, 10), `stamp_mode` (`CAFE_LOYALTY_MODE`, `purchase` | `drink`), `free_coffee_days` (60, null = never expires), `birthday_days` (7), `free_coffee_max` (null = any drink).
   - The Aviso de privacidad default (`resources/legal/aviso-de-privacidad.md`) covers the tarjeta; `config/cafe.php` › `legal.name` is now Arcana Brew. The migration replaces a stored `privacy_text` only if it is exactly the 1.14.0 default, and a stored `legal_name` only if it is still «Ochoa Real Estate Services».
+- **Online orders and avisos** (1.18.0). Customers order from the menu page; there is still no session or cookie on any public route except `/tarjeta`.
+  - `App\Http\Controllers\OnlineOrderController`, all in the cookie-free route group: `POST /pedido` (`throttle:pedido-nuevo`: 40/h per IP, 10/h per phone) takes JSON only (`$request->isJson()`, 415 otherwise, so a form on another site can't post), a `website` honeypot, `name`, `phone` (normalized with `Customer::normalizePhone()`), `notes` and `lines[{id, qty}]` (presentación id). Prices come from `menu_item_variants.price`; the presentación and its product must be `available`. Limits in `config/cafe.php` › `online` (`max_lines`, `max_qty`, `max_open_per_phone`, `poll_seconds`). A phone found in `customers` links the order (`customer_id`: sellos and fiado as for any order) and keeps the typed name in the notes when it differs. The order is saved through `OrderBook::save()` with `source = web`, then gets `public_token` (40 random characters) and `customer_phone`. Answers `201 {code, url, token}`.
+  - `GET /pedido/{token}` (view `pedido/show`, `NoIndex`), `GET /pedido/{token}/estado` (JSON, `throttle:pedido-estado` 300/min per IP), `POST /pedido/{token}/cancelar` (only while `nuevo`; `cancel(..., null)`), `POST /pedido/{token}/avisos` and `/avisos/quitar` (`throttle:pedido-avisos`). The token in the address is the only key. The page polls `/estado` every `poll_seconds` while visible and the order is open, and also refreshes when the service worker relays a push. Real time is polling on purpose: no websocket server or extra process behind the Cloudflare tunnel.
+  - `orders` gained `public_token` (unique), `customer_phone`, `ready_at` (set by `markReady()`). `Order::SOURCES` gained `web` («En línea»). The admin's Pedidos table polls every 10 s (`->poll('10s')`).
+  - The cart (`home.blade.php`): with `online_orders` on (Sitio › Ventas, `CafeSettings` default true) it shows phone + «Hacer mi pedido» above the WhatsApp button (kept as is). Name and phone are remembered in `localStorage` (`arcana.cliente`); orders placed from the phone in `arcana.pedidos` feed the «Tu pedido va en curso» banner (12 h).
+  - **Web Push** (`App\Support\WebPush`, no package): VAPID ES256 JWT signed with `openssl_sign` (DER → raw r|s), payload encrypted per RFC 8291 `aes128gcm` (ephemeral P-256 key, `openssl_pkey_derive`, `hash_hkdf`, AES-128-GCM, one 4096-byte record). Checked in `tests/Feature/WebPushTest.php` by decrypting as the phone does and verifying the signature with the public key; it was also cross-checked against the `http_ece` reference library during development. Keys in `config/cafe.php` › `push` (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, optional `VAPID_SUBJECT`, default `APP_URL`). `php artisan arcana:claves-avisos` prints a new pair. Without keys `WebPush::configured()` is false and nothing is offered or sent.
+  - `push_subscriptions` (`App\Models\PushSubscription`): `endpoint` + `endpoint_hash` (unique), `public_key`, `auth_token`, `user_id` (staff), `device`. `fromBrowser()` only accepts endpoints on the known push services (`PUSH_HOSTS`: FCM, Apple, Mozilla, Windows), so the server never posts anywhere else. `order_push_subscription` links a phone to the orders it follows. 404/410 from the push service deletes the row.
+  - `App\Support\OrderAlerts` (called from `Order::saved`, `OrderBook::save()` and the controller; sends with `defer()` after the response): new online order and customer cancel → every staff subscription (TTL 10 min, opens `/admin/pedidos/{id}`); `listo`, staff cancel and a change of products/total of an open online order → the order's subscriptions. Orders taken in the admin send nothing. `prune()` (schedule `arcana:limpiar-avisos`, 03:30) unlinks orders closed for 2 days and deletes customer phones that follow nothing.
+  - Staff bell: render hook `USER_MENU_BEFORE` → `filament.push-bell`; routes in the panel's `authenticatedRoutes()`: `POST /admin/avisos` (saves `user_id`, sends a test aviso), `/admin/avisos/quitar`, `/admin/avisos/estado` → `App\Http\Controllers\AdminPushController`.
+  - Shared browser code `public/assets/js/avisos.js` (register `/sw.js`, ask permission only on a tap, subscribe). `/sw.js` (`PwaController::worker`, view `pwa/sw`, `Service-Worker-Allowed: /`, `no-cache`) shows the notification, focuses or opens its URL (same origin only) and serves a small offline page for navigations; it caches nothing. `/instalar` (`pwa/install`) is the Android/iPhone install guide, with Chrome's `beforeinstallprompt` button. The manifest gained `id` and `scope`.
 - **Time zone**: the skeleton's `config/app.php` fixes `UTC`. `App\Providers\ArcanaServiceProvider` sets `app.timezone` and PHP's default zone from `config('cafe.timezone')` (`APP_TIMEZONE`, default `America/Mexico_City`), so "Hoy", order codes and `delivered_at` use local time. Timestamps written before 1.10.0 (Historial, settings) were stored in UTC and now display 6 hours later than they happened.
 - **History** (`App\Support\History`, `revisions` table): records `{field: [old, new]}` for every settings save and product or presentación create/update/delete (subjects `sitio`, `producto`, `presentacion`; sort-only updates are skipped). A product delete also stores its presentaciones (`variants`), so undo brings them back. `undo()` applies the old side and records itself as `restored`. Keeps the newest 300 revisions. Revisions from before 1.9.0 may hold a product `price`: it's shown but no longer undone.
 - **Uploads** go to the `public` disk under `cafe/`. A file is deleted only when neither the live site nor any kept revision references it, so undoing a photo change brings the photo back.
@@ -372,7 +407,7 @@ Preview      GET /admin/preview → PreviewController: home.blade.php with the u
 
 ## Changing code
 
-Not bind-mounted, so they need a rebuild: `app/Console/Commands` (1.9.0, `arcana:recalcular-saldos` in 1.11.0, `arcana:cupones-cumpleanos` in 1.15.0), `app/Providers/ArcanaServiceProvider.php` (1.10.0) and the migrations. 1.15.0 also adds a composer package (`chillerlan/php-qrcode`), so it needs a rebuild.
+Not bind-mounted, so they need a rebuild: `app/Console/Commands` (1.9.0, `arcana:recalcular-saldos` in 1.11.0, `arcana:cupones-cumpleanos` in 1.15.0, `arcana:claves-avisos` in 1.18.0), `app/Providers/ArcanaServiceProvider.php` (1.10.0) and the migrations. 1.15.0 also adds a composer package (`chillerlan/php-qrcode`), so it needs a rebuild.
 
 Bind-mounted, so edits show on refresh: `tests/`, `phpunit.xml`, `phpunit.mysql.xml`, `phpunit.dusk.xml`, `resources/views`, `routes/web.php`, `config/cafe.php`, `config/changelog.php`, `lang/`, `public/img/`, `app/Filament`, `app/Models`, `app/Support`, `app/Providers/Filament`, and the controllers listed in `docker-compose.yml`.
 
@@ -411,7 +446,7 @@ Placeholder social links (`https://instagram.com/`, `https://tiktok.com/@`) are 
 docker compose exec -u www-data -e HOME=/tmp app php artisan test
 ```
 
-Feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu`, the migration of older menus, `OrdersTest`: the caja, price and cost copies, editing, statuses and cancelling, codes, the "Hoy" tab in local time, money math and customers, `PaymentsTest`, `WhatsAppPasteTest`: reading pasted messages, the draft and its warnings, the code kept or replaced, and the paste action, and `ReportsTest`: each report's figures by delivery day in local time, ranges, CSV, the Reportes page and the Tablero widgets, `VisitsTest`: what counts as a visit, bots and admins left out, nothing personal stored, the tunnel's real IP, yesterday's hashes forgotten, a failing write not breaking the page, and the visits report, `LoyaltyTest`: reaching 10 sellos, carry-over, an order never stamped twice, a coupon never redeemed twice, the free coffee earning no sello, undoing sellos and canjes with the log, cancelled orders, the birthday coupon with 29 February and its schedule, staff-only access, the Lealtad page and the migration, and `CardPagesTest`: sign-up, linking an existing customer, login, rate limits, the cookie kept under `/tarjeta`, the QR holding only the token, and a NIP erased by the staff). They run in a few seconds against an in-memory SQLite database, never MySQL:
+Feature tests in `tests/Feature/` (public page, presentaciones and costs, settings, Historial/undo, photo optimizer, admin pages and forms via Livewire, Recetas, live preview, the starting menu, `arcana:cargar-menu`, the migration of older menus, `OrdersTest`: the caja, price and cost copies, editing, statuses and cancelling, codes, the "Hoy" tab in local time, money math and customers, `PaymentsTest`, `WhatsAppPasteTest`: reading pasted messages, the draft and its warnings, the code kept or replaced, and the paste action, and `ReportsTest`: each report's figures by delivery day in local time, ranges, CSV, the Reportes page and the Tablero widgets, `VisitsTest`: what counts as a visit, bots and admins left out, nothing personal stored, the tunnel's real IP, yesterday's hashes forgotten, a failing write not breaking the page, and the visits report, `LoyaltyTest`: reaching 10 sellos, carry-over, an order never stamped twice, a coupon never redeemed twice, the free coffee earning no sello, undoing sellos and canjes with the log, cancelled orders, the birthday coupon with 29 February and its schedule, staff-only access, the Lealtad page and the migration, and `CardPagesTest`: sign-up, linking an existing customer, login, rate limits, the cookie kept under `/tarjeta`, the QR holding only the token, and a NIP erased by the staff, `OnlineOrdersTest`: ordering from the page with menu prices, refused orders, the per-phone limit, the Sitio switch, linking a customer by phone, the live page following the staff, the customer's cancel, avisos to staff and customer decrypted as the phone would, the bell, clean-up, the service worker and the install guide, and `WebPushTest`: key pairs, the aes128gcm payload, the VAPID signature, accepted push hosts, 410 handling and `arcana:claves-avisos`). They run in a few seconds against an in-memory SQLite database, never MySQL:
 
 - `phpunit.xml` forces every test variable with both `<server force="true">` and `<env force="true">`. The container's real `DB_CONNECTION=mysql` lives in `$_SERVER`, which Laravel reads first; with `<env>` alone the tests would run against the live database and `RefreshDatabase` would wipe it.
 - `tests/TestCase.php` checks the configuration Laravel actually booted with, before any trait touches the database, and stops the run unless it's `testing` + `sqlite :memory:`.
@@ -434,7 +469,7 @@ Call PHPUnit directly for this run: `php artisan test` always adds `--configurat
 
 ### Browser tests (Laravel Dusk)
 
-16 tests in `tests/Browser/CartTest.php`: the public cart flow (+ and −, cart bar count and total, the order drawer, line subtotals, one line per presentación, the WhatsApp link and message with its order code, the message read back by «Pegar de WhatsApp», sold-out products), each at 375 px and 1280 px wide, checking that nothing overflows horizontally. They're not part of `php artisan test`.
+16 tests in `tests/Browser/CartTest.php`: the public cart flow (+ and −, cart bar count and total, the order drawer, line subtotals, one line per presentación, the WhatsApp link and message with its order code, the message read back by «Pegar de WhatsApp», sold-out products), each at 375 px and 1280 px wide, checking that nothing overflows horizontally. `tests/Browser/OnlineOrderTest.php` (375 px): a wrong phone caught before sending, an order placed from the cart, its page turning «Listo para recoger» on its own when the staff mark it, the «pedido en curso» banner and remembered name, the customer's cancel, the order in the admin list, and the install guide. app-dusk has no VAPID keys, so push itself is only covered by the feature tests. They're not part of `php artisan test`.
 
 ```bash
 docker compose --profile dusk up -d --wait                                   # app-dusk + selenium, until ready
@@ -570,11 +605,24 @@ To bring data from another machine, copy its backup archive into `~/arcana/backu
 
 Releasing: merge to `main` → CI publishes → within 5 minutes `auto-update` pulls it, backs up and restarts. Bump `config/changelog.php` so the version tag and Novedades change.
 
+### Avisos al celular (Web Push keys)
+
+Ordering from the page works without this; avisos need one key pair, made once:
+
+```bash
+~/arcana/src/deploy/bin/artisan arcana:claves-avisos
+# prints VAPID_PUBLIC_KEY=... and VAPID_PRIVATE_KEY=...; add both lines to ~/arcana/.env
+nano ~/arcana/.env
+~/arcana/src/deploy/bin/update --force
+```
+
+`deploy/compose.yml` passes `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (optional, `mailto:` or `https:`, default `APP_URL`) to the app. The private key is a secret: keep it with your copy of `.env`. A new pair means every phone has to turn its avisos on again. Then open `/admin` on your phone (on iPhone, from the app added to the home screen) and tap the bell. The push services need https, which the tunnel already gives.
+
 ### Own domain later
 
 1. Add the domain to Cloudflare and a tunnel route for it → `HTTP` `arcana-app:80` (keep the `arcana.ejp-dev.com` route).
 2. In `~/arcana/.env`: `APP_URL=https://<new domain>`, then `deploy/bin/update --force`.
-3. The old subdomain now answers with a 301 to the new domain (same path), so links already shared keep working, including a printed `/tarjeta` QR. Download a new «QR para clientes» in Lealtad for the counter. Customers sign in again once on the new domain (cookies belong to a domain); their QR codes don't change. Add the new domain in Google Search Console and submit `https://<new domain>/sitemap_index.xml`.
+3. The old subdomain now answers with a 301 to the new domain (same path), so links already shared keep working, including a printed `/tarjeta` QR. Download a new «QR para clientes» in Lealtad for the counter. Customers sign in again once on the new domain (cookies belong to a domain); their QR codes don't change. Avisos and installed apps also belong to the old domain: phones turn avisos on again (the bell, or «Avisarme» on an order) and reinstall the app from the new address; the VAPID keys stay the same. Add the new domain in Google Search Console and submit `https://<new domain>/sitemap_index.xml`.
 
 ### Production checklist
 

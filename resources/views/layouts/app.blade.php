@@ -331,6 +331,52 @@
         .drawer__total { display: flex; justify-content: space-between; font-weight: 800; font-size: 1.15rem; margin: 1.2rem 0 .8rem; }
         .drawer .btn { width: 100%; justify-content: center; }
         .drawer__hint { font-size: .8rem; text-align: center; margin: .7rem 0 0; color: var(--cafe-claro); }
+        .drawer__note { font-size: .85rem; text-align: center; margin: .6rem 0 0; color: var(--cafe-claro); }
+        .drawer__error { background: #FBE3DF; color: #A12C1F; border-radius: 12px; padding: .7rem .9rem; font-weight: 700; font-size: .92rem; margin: 0 0 .8rem; }
+        .drawer__or { display: flex; align-items: center; gap: .7rem; margin: 1.1rem 0 .8rem; color: var(--cafe-claro); font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+        .drawer__or::before, .drawer__or::after { content: ""; flex: 1; border-top: 1px dashed var(--crema-oscuro); }
+        .drawer__trap { position: absolute !important; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+
+        /* Pedido en curso (menu page) and the order's live page (/pedido/...) */
+        .order-banner {
+            display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+            background: var(--verde); color: var(--crema-claro); text-decoration: none;
+            padding: .75rem 4%; font-weight: 700;
+        }
+        .order-banner__go { background: var(--crema); color: var(--cafe); border-radius: 999px; padding: .35rem .9rem; font-weight: 800; flex: none; }
+        .order-page .eyebrow { margin: 0 0 .3rem; }
+        .order-status h2 { font-size: 1.6rem; color: var(--verde); }
+        .order-page[data-status="listo"] .order-status { background: var(--verde); color: var(--crema-claro); }
+        .order-page[data-status="listo"] .order-status h2,
+        .order-page[data-status="listo"] .order-status .card-hint { color: var(--crema-claro); }
+        .order-page[data-status="cancelado"] .order-status h2 { color: #A12C1F; }
+        .order-steps { list-style: none; padding: 0 !important; margin: 1rem 0 .6rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; counter-reset: step; }
+        .order-steps li {
+            counter-increment: step; text-align: center; font-weight: 700; font-size: .9rem; opacity: .55;
+            display: grid; justify-items: center; gap: .25rem;
+        }
+        .order-steps li::before {
+            content: counter(step); width: 2.2rem; height: 2.2rem; border-radius: 50%; display: grid; place-items: center;
+            border: 2px dashed currentColor; font-weight: 800;
+        }
+        .order-steps li.is-done { opacity: 1; }
+        .order-steps li.is-done::before { content: "✓"; border-style: solid; background: var(--crema-claro); color: var(--verde); border-color: var(--crema-claro); }
+        .order-page[data-status="nuevo"] .order-steps li.is-done::before,
+        .order-page[data-status="entregado"] .order-steps li.is-done::before { background: var(--verde); color: var(--crema-claro); border-color: var(--verde); }
+        .order-steps small { font-weight: 600; font-size: .78rem; min-height: 1.1em; }
+        .order-live { margin: .2rem 0 0 !important; }
+        .order-lines { list-style: none; padding: 0 !important; margin: .6rem 0; }
+        .order-lines li { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem 0; border-bottom: 1px dashed var(--crema-oscuro); }
+        .order-total { display: flex; justify-content: space-between; font-size: 1.15rem; margin: .8rem 0 .4rem; }
+        .order-push .btn { width: 100%; justify-content: center; margin-top: .4rem; }
+        .order-push .card-link { margin-top: .6rem; }
+        .order-push .card-error, .order-push .card-hint { margin-top: .6rem !important; }
+        .order-actions { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; margin: 1.2rem 0 .8rem; }
+        .order-actions a { font-weight: 700; }
+        .install-steps ol { padding-left: 1.3rem; }
+        .install-steps li { margin-bottom: .45rem; }
+        .install-quick { margin-bottom: 1.2rem; }
+        .install-quick .btn { width: 100%; justify-content: center; }
 
         /* Admin live preview label (only rendered by the preview route) */
         .preview-badge {

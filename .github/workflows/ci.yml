@@ -63,6 +63,11 @@ jobs:
           curl -fs http://localhost:8080/tarjeta | grep -q 'Crear mi tarjeta'
           curl -fsI http://localhost:8080/tarjeta | grep -i '^set-cookie:' | grep -qi 'path=/tarjeta'
           test -z "$(curl -fsI http://localhost:8080/ | grep -i '^set-cookie:')"
+          # Pedidos en línea and the app: service worker, install guide, JSON-only orders, no cookies
+          curl -fs http://localhost:8080/sw.js | grep -q "addEventListener('push'"
+          curl -fs http://localhost:8080/instalar | grep -q 'Instala la app'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -d 'name=x' http://localhost:8080/pedido)" = 415
+          test -z "$(curl -fsI http://localhost:8080/sw.js | grep -i '^set-cookie:')"
 
       - name: Backup and restore
         run: |

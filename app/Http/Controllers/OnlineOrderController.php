@@ -1,0 +1,237 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Customer;
+use App\Models\MenuItemVariant;
+use App\Models\Order;
+use App\Models\PushSubscription;
+use App\Support\CafeSettings;
+use App\Support\OrderAlerts;
+use App\Support\OrderBook;
+use App\Support\OrderTotals;
+use App\Support\WebPush;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use LogicException;
+
+/**
+ * Pedidos en línea, customer side. Like the menu page these routes have no session and set no
+ * cookie: the order's secret address (/pedido/{public_token}) is what lets the customer see it,
+ * cancel it while it's Nuevo, and get its avisos. The cart sends JSON with fetch(); a form on
+ * another site can't send JSON here, which (with the rate limits) keeps out junk orders.
+ *
+ * Prices always come from the menu, never from the browser. Payment is at pickup (Cobros).
+ */
+class OnlineOrderController extends Controller
+{
+    public function store(Request $request, CafeSettings $settings): JsonResponse
+    {
+        if (! $request->isJson()) {
+            return response()->json(['message' => 'Envía el pedido desde la página.'], 415);
+        }
+        if (! $settings->all()['online_orders']) {
+            return response()->json(['message' => 'Por ahora no estamos recibiendo pedidos en línea. Puedes mandarlo por WhatsApp.'], 403);
+        }
+        // Field people never see: only bots fill it in
+        if (filled($request->input('website'))) {
+            return response()->json(['message' => 'No pudimos recibir tu pedido.'], 422);
+        }
+
+        $limits = config('cafe.online');
+        $request->merge(['phone' => Customer::normalizePhone((string) $request->input('phone'))]);
+        $data = Validator::make($request->all(), [
+            'name' => ['required', 'string', 'max:60'],
+            'phone' => ['required', 'regex:/^[0-9]{10}$/'],
+            'notes' => ['nullable', 'string', 'max:300'],
+            'lines' => ['required', 'array', 'min:1', 'max:'.$limits['max_lines']],
+            'lines.*.id' => ['required', 'integer'],
+            'lines.*.qty' => ['required', 'integer', 'min:1', 'max:'.$limits['max_qty']],
+        ], [
+            'name.required' => 'Escribe tu nombre.',
+            'phone.required' => 'Escribe tu celular.',
+            'phone.regex' => 'Escribe tu celular a 10 dígitos.',
+            'lines.required' => 'Tu pedido está vacío.',
+            'lines.min' => 'Tu pedido está vacío.',
+            'lines.max' => 'Son demasiados productos para un pedido.',
+            'lines.*.qty.max' => 'Son hasta '.$limits['max_qty'].' de cada producto. Para más, escríbenos por WhatsApp.',
+        ], ['name' => 'nombre', 'phone' => 'celular', 'notes' => 'notas'])->validate();
+
+        $open = Order::open()->where('source', 'web')->where('customer_phone', $data['phone'])->count();
+        if ($open >= $limits['max_open_per_phone']) {
+            throw ValidationException::withMessages(['phone' => 'Ya tienes '.$open.' pedidos en curso con este celular. Espera a recogerlos o escríbenos por WhatsApp.']);
+        }
+
+        // Same presentación twice = one line; only what the page shows can be ordered
+        $qty = [];
+        foreach ($data['lines'] as $line) {
+            $qty[(int) $line['id']] = ($qty[(int) $line['id']] ?? 0) + (int) $line['qty'];
+        }
+        $variants = MenuItemVariant::with('menuItem')->whereIn('id', array_keys($qty))->get()->keyBy('id');
+        $lines = [];
+        foreach ($qty as $id => $count) {
+            $variant = $variants->get($id);
+            if (! $variant || ! $variant->available || ! $variant->menuItem?->available) {
+                throw ValidationException::withMessages(['lines' => ($variant?->menuItem?->name ?? 'Un producto').' ya no está disponible. Quítalo de tu pedido.']);
+            }
+            if ($count > $limits['max_qty']) {
+                throw ValidationException::withMessages(['lines' => 'Son hasta '.$limits['max_qty'].' de cada producto. Para más, escríbenos por WhatsApp.']);
+            }
+            $lines[] = ['variant_id' => $id, 'qty' => $count, 'unit_price' => $variant->price];
+        }
+
+        // A phone the staff already has in Clientes: the order goes on that customer (sellos, cuenta)
+        $name = trim($data['name']);
+        $customer = Customer::where('phone', $data['phone'])->first();
+        $notes = trim((string) ($data['notes'] ?? ''));
+        if ($customer && mb_strtolower($customer->name) !== mb_strtolower($name)) {
+            $notes = trim('Nombre en la página: '.$name."\n".$notes);
+        }
+
+        $order = DB::transaction(function () use ($customer, $name, $notes, $lines, $data) {
+            $order = OrderBook::save([
+                'customer_id' => $customer?->id,
+                'customer_name' => $name,
+                'source' => 'web',
+                'notes' => $notes,
+            ], $lines);
+            $order->forceFill([
+                'public_token' => Str::random(40),
+                'customer_phone' => $data['phone'],
+            ])->save();
+
+            return $order;
+        });
+
+        OrderAlerts::newOnlineOrder($order);
+
+        return response()->json([
+            'code' => $order->code,
+            'url' => $order->trackingUrl(),
+            'token' => $order->public_token,
+        ], 201);
+    }
+
+    public function show(string $token, CafeSettings $settings): View
+    {
+        $order = $this->find($token);
+
+        return view('pedido.show', [
+            'cafe' => $settings->all(),
+            'order' => $order,
+            'state' => $this->state($order),
+            'pushKey' => WebPush::publicKey(),
+            'pollSeconds' => (int) config('cafe.online.poll_seconds', 5),
+        ]);
+    }
+
+    /** What the order's page polls every few seconds */
+    public function status(string $token): JsonResponse
+    {
+        return response()->json($this->state($this->find($token)), 200, ['Cache-Control' => 'no-store']);
+    }
+
+    /** The customer changed their mind while the order is still Nuevo (not started) */
+    public function cancel(Request $request, string $token): JsonResponse
+    {
+        if (! $request->isJson()) {
+            return response()->json(['message' => 'Hazlo desde la página de tu pedido.'], 415);
+        }
+        $order = $this->find($token);
+        if ($order->status !== 'nuevo') {
+            return response()->json(['message' => 'Tu pedido ya está '.mb_strtolower(Order::CUSTOMER_STATUSES[$order->status]).': ya no se puede cancelar desde aquí. Escríbenos por WhatsApp.'] + $this->state($order), 409);
+        }
+
+        try {
+            $order->cancel('El cliente lo canceló desde la página', null);
+        } catch (LogicException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
+
+        return response()->json($this->state($order->fresh('items')));
+    }
+
+    /** The customer said yes to avisos on this order's page */
+    public function subscribe(Request $request, string $token): JsonResponse
+    {
+        $order = $this->find($token);
+        if (! $request->isJson() || ! WebPush::configured()) {
+            return response()->json(['message' => 'Los avisos no están disponibles.'], 422);
+        }
+        if ($order->pushSubscriptions()->count() >= 5) {
+            return response()->json(['message' => 'Este pedido ya tiene avisos en varios teléfonos.'], 422);
+        }
+        $subscription = PushSubscription::fromBrowser((array) $request->input('subscription'), self::device($request));
+        if (! $subscription) {
+            return response()->json(['message' => 'Tu navegador no nos dio permiso para avisarte.'], 422);
+        }
+        $order->pushSubscriptions()->syncWithoutDetaching([$subscription->id]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function unsubscribe(Request $request, string $token): JsonResponse
+    {
+        $order = $this->find($token);
+        $endpoint = (string) $request->input('endpoint');
+        $subscription = PushSubscription::where('endpoint_hash', PushSubscription::hashOf($endpoint))->first();
+        if ($subscription) {
+            $order->pushSubscriptions()->detach($subscription->id);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** "iPhone", "Android", "Computadora": shown to the staff next to their avisos */
+    public static function device(Request $request): string
+    {
+        $agent = (string) $request->userAgent();
+
+        return match (true) {
+            str_contains($agent, 'iPhone') || str_contains($agent, 'iPad') => 'iPhone',
+            str_contains($agent, 'Android') => 'Android',
+            default => 'Computadora',
+        };
+    }
+
+    private function find(string $token): Order
+    {
+        return Order::with('items')->where('public_token', $token)->firstOrFail();
+    }
+
+    /** Everything the order's page shows, also as JSON for its updates */
+    private function state(Order $order): array
+    {
+        $format = fn ($date) => $date?->locale('es')->isoFormat('h:mm a');
+
+        return [
+            'code' => $order->code,
+            'status' => $order->status,
+            'status_label' => Order::CUSTOMER_STATUSES[$order->status] ?? $order->status,
+            'open' => $order->isOpen(),
+            'can_cancel' => $order->status === 'nuevo',
+            'name' => $order->customerLabel(),
+            'items' => $order->items->map(fn ($item) => [
+                'qty' => $item->qty,
+                'name' => $item->name,
+                'label' => $item->presentationLabel(),
+                'total' => OrderTotals::format($item->line_total),
+            ])->values()->all(),
+            'total' => OrderTotals::format($order->total),
+            'paid' => $order->paymentStatus() === 'pagado',
+            'cancel_reason' => $order->status === 'cancelado' ? $order->cancel_reason : null,
+            'times' => [
+                'nuevo' => $format($order->created_at),
+                'listo' => $format($order->ready_at),
+                'entregado' => $format($order->delivered_at),
+                'cancelado' => $format($order->cancelled_at),
+            ],
+            'version' => $order->updated_at?->getTimestamp(),
+        ];
+    }
+}

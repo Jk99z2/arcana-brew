@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Concerns\HasLivePreview;
 use App\Support\CafeSettings;
 use App\Support\ImageOptimizer;
+use App\Support\WebPush;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\ColorPicker;
@@ -12,6 +13,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\MarkdownEditor;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
@@ -218,10 +220,19 @@ class ManageSite extends Page
         ];
     }
 
-    /** Only used in the admin (margin colors in Menú, order codes); nothing here reaches the public page. */
+    /** Margin colors in Menú and order codes (admin only), and whether the page takes orders. */
     private function salesFields(): array
     {
         return [
+            Section::make('Pedidos en línea')
+                ->description(WebPush::configured()
+                    ? 'Los clientes piden desde la página con su nombre y celular, siguen su pedido en vivo y pagan al recoger. Los avisos al celular están listos: actívalos en este teléfono con la campana de arriba.'
+                    : 'Los clientes piden desde la página con su nombre y celular, siguen su pedido en vivo y pagan al recoger. Los avisos al celular todavía no están configurados en el servidor (faltan las claves VAPID; ver la guía).')
+                ->schema([
+                    Toggle::make('online_orders')
+                        ->label('Recibir pedidos desde la página')
+                        ->helperText('Apagado, el carrito solo ofrece mandar el pedido por WhatsApp, como antes. Úsalo cuando no estén atendiendo.'),
+                ]),
             Section::make('Niveles de margen')
                 ->description('Margen = (precio − costo) ÷ precio. En la tabla del Menú, cada presentación se colorea según estos niveles.')
                 ->schema([

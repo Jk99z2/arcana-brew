@@ -8,6 +8,12 @@
 
 @include('partials.site-header', ['onHome' => true])
 
+{{-- An order placed from this phone that's still open (kept in this phone only, see the cart script) --}}
+<a class="order-banner" id="order-banner" href="#" hidden>
+    <span>Tu pedido <strong data-banner-code></strong> va en curso</span>
+    <span class="order-banner__go">Ver</span>
+</a>
+
 {{-- Hero --}}
 <section class="hero" id="inicio">
     <div class="container">
@@ -172,7 +178,14 @@
         <ul class="cart-list" id="cart-list"></ul>
 
         <label for="customer-name">Nombre</label>
-        <input id="customer-name" type="text" maxlength="60" placeholder="¿A nombre de quién?">
+        <input id="customer-name" type="text" maxlength="60" placeholder="¿A nombre de quién?" autocomplete="name">
+
+        @if ($cafe['online_orders'])
+            <label for="customer-phone">Celular (10 dígitos)</label>
+            <input id="customer-phone" type="tel" inputmode="numeric" maxlength="16" placeholder="314 123 4567" autocomplete="tel-national">
+            {{-- Only bots fill this in --}}
+            <input id="customer-website" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="drawer__trap">
+        @endif
 
         <label for="customer-notes">Notas</label>
         <textarea id="customer-notes" maxlength="300" placeholder="Sin azúcar, para llevar, etc."></textarea>
@@ -181,6 +194,15 @@
             <span>Total</span>
             <span data-cart-total>$0</span>
         </div>
+
+        @if ($cafe['online_orders'])
+            <p class="drawer__error" id="order-error" role="alert" hidden></p>
+            <button type="button" class="btn" id="place-order" disabled>
+                Hacer mi pedido
+            </button>
+            <p class="drawer__note">Pagas al recogerlo. Sigues tu pedido en vivo y te avisamos cuando esté listo.</p>
+            <p class="drawer__or"><span>o si prefieres</span></p>
+        @endif
 
         <button type="button" class="btn btn--wa" id="send-order" disabled>
             Enviar pedido por WhatsApp
@@ -203,6 +225,9 @@
             'prefix'   => $cafe['order_code_prefix'],
             'timezone' => $cafe['timezone'],
             'alphabet' => \App\Support\OrderCode::ALPHABET,
+            'online'   => $cafe['online_orders'] && empty($preview),
+            'orderUrl' => route('order.store'),
+            'orderPage' => url('/pedido'),
         ];
     @endphp
     const cfg = @json($cartConfig);
@@ -217,10 +242,15 @@
     const countLabel = document.getElementById('cart-count-label');
     const totalEls   = document.querySelectorAll('[data-cart-total]');
     const sendBtn    = document.getElementById('send-order');
+    // Not in the admin's Vista previa: the button shows there but sends nothing
+    const placeBtn   = cfg.online ? document.getElementById('place-order') : null;
     const nameInput  = document.getElementById('customer-name');
+    const phoneInput = document.getElementById('customer-phone');
     const notesInput = document.getElementById('customer-notes');
+    const orderError = document.getElementById('order-error');
 
     const qtyOf = id => cart.get(id)?.qty ?? 0;
+    let placing = false;
 
     function setQty(item, qty) {
         if (qty <= 0) cart.delete(item.id);
@@ -245,6 +275,7 @@
         totalEls.forEach(el => el.textContent = money(total));
         bar.hidden = units === 0;
         sendBtn.disabled = units === 0;
+        if (placeBtn) placeBtn.disabled = units === 0 || placing;
 
         // Drawer list (DOM APIs, no innerHTML with user data)
         list.replaceChildren();
@@ -344,6 +375,79 @@
 
         window.open(`https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
     });
+
+    // Pedidos en línea: the order goes to the café (OnlineOrderController) and the customer
+    // follows it at its own page. Prices are taken from the menu on the server, not from here.
+    // Name and phone are remembered in this phone only (localStorage), for the next order.
+    const store = {
+        get(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } },
+        set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private mode */ } },
+    };
+
+    if (placeBtn) {
+        const saved = store.get('arcana.cliente', {});
+        if (saved.name && !nameInput.value) nameInput.value = saved.name;
+        if (saved.phone && !phoneInput.value) phoneInput.value = saved.phone;
+
+        const fail = message => {
+            orderError.textContent = message;
+            orderError.hidden = false;
+            orderError.scrollIntoView({ block: 'nearest' });
+        };
+
+        placeBtn.addEventListener('click', async () => {
+            if (cart.size === 0 || placing) return;
+            orderError.hidden = true;
+            const name = nameInput.value.trim();
+            const phone = phoneInput.value.replace(/\D+/g, '').replace(/^521?(\d{10})$/, '$1');
+            if (!name) { nameInput.focus(); return fail('Escribe tu nombre.'); }
+            if (phone.length !== 10) { phoneInput.focus(); return fail('Escribe tu celular a 10 dígitos.'); }
+
+            placing = true;
+            placeBtn.disabled = true;
+            placeBtn.textContent = 'Enviando…';
+            try {
+                const res = await fetch(cfg.orderUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({
+                        name, phone,
+                        notes: notesInput.value.trim(),
+                        website: document.getElementById('customer-website')?.value || '',
+                        lines: [...cart.values()].map(i => ({ id: Number(i.id), qty: i.qty })),
+                    }),
+                });
+                let data = {};
+                try { data = await res.json(); } catch (e) { /* not JSON */ }
+                if (!res.ok) {
+                    const first = data.errors ? Object.values(data.errors)[0]?.[0] : null;
+                    throw new Error(res.status === 429
+                        ? 'Son muchos pedidos seguidos. Espera unos minutos o mándalo por WhatsApp.'
+                        : (first || data.message || 'No pudimos recibir tu pedido. Intenta de nuevo o mándalo por WhatsApp.'));
+                }
+                store.set('arcana.cliente', { name, phone });
+                const list = store.get('arcana.pedidos', []).filter(o => o.token !== data.token);
+                list.unshift({ token: data.token, code: data.code, at: Date.now() });
+                store.set('arcana.pedidos', list.slice(0, 5));
+                cart.clear();
+                location.href = data.url;
+            } catch (e) {
+                fail(e.message || 'Sin conexión. Revisa tu internet e intenta de nuevo.');
+                placing = false;
+                placeBtn.textContent = 'Hacer mi pedido';
+                render();
+            }
+        });
+    }
+
+    // «Tu pedido va en curso»: the newest order placed from this phone in the last 12 hours
+    const banner = document.getElementById('order-banner');
+    const recent = store.get('arcana.pedidos', []).find(o => o && o.token && /^[A-Za-z0-9]{32,48}$/.test(o.token) && Date.now() - o.at < 12 * 3600 * 1000);
+    if (banner && recent && cfg.online) {
+        banner.href = `${cfg.orderPage}/${recent.token}`;
+        banner.querySelector('[data-banner-code]').textContent = recent.code;
+        banner.hidden = false;
+    }
 
     render();
 })();

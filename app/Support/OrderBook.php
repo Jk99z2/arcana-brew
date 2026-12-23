@@ -58,7 +58,10 @@ class OrderBook
             throw ValidationException::withMessages(['customer_id' => 'Este pedido ya tiene cobros, así que no se le puede cambiar el cliente. Si es otro cliente, cancélalo y regístralo de nuevo.']);
         }
 
-        return DB::transaction(function () use ($data, $lines, $order, $delivered, $customer, $source) {
+        // What the customer sees of an online order, to tell them when the staff changes it
+        $before = $order?->exists ? $order->total.'|'.$order->load('items')->summary() : null;
+
+        $saved = DB::transaction(function () use ($data, $lines, $order, $delivered, $customer, $source) {
             $order ??= new Order;
             $existing = $order->exists ? $order->items()->get()->keyBy('id') : collect();
 
@@ -117,5 +120,11 @@ class OrderBook
 
             return $order->fresh('items');
         });
+
+        if ($before !== null && $before !== $saved->total.'|'.$saved->summary()) {
+            OrderAlerts::orderEdited($saved);
+        }
+
+        return $saved;
     }
 }

@@ -28,11 +28,17 @@ use LogicException;
  *   is voided if unused; if already used, the next card simply needs that sello back.
  * - A coupon is redeemed into a delivered order with one free line (order_items.id kept in
  *   rewards.order_item_id, unique). Undoing the canje cancels that order.
+ * - Purchases from before the tarjeta: the staff stamp a customer's delivered orders that have
+ *   no sello yet (stampPastOrders, same unique key), or add sellos by hand for purchases that
+ *   aren't orders in the app (addManualStamps: order_id null, with the day and a note).
  * - Birthday coupon: once a year, on the birthday (Feb 29 → Feb 28 in other years), only for
  *   customers with at least one delivered order (birthdayCoupons(), daily schedule).
  */
 class Loyalty
 {
+    /** Most sellos added by hand at once */
+    public const MAX_MANUAL = 50;
+
     public static function stampsNeeded(): int
     {
         return max(1, (int) config('cafe.loyalty.stamps_needed', 10));
@@ -125,6 +131,7 @@ class Loyalty
                         'customer_id' => $customer->id,
                         'order_id' => $order->id,
                         'seq' => $seq,
+                        'purchased_on' => ($order->delivered_at ?? now())->toDateString(),
                         'created_by' => $userId ?? auth('web')->id() ?? $order->created_by,
                     ]);
                 }
@@ -137,6 +144,83 @@ class Loyalty
         } catch (UniqueConstraintViolationException) {
             return 0; // stamped at the same moment by another request
         }
+    }
+
+    /** The customer's delivered orders that never got a sello (before 1.15.0, or added later), oldest first */
+    public static function unstampedOrders(Customer $customer): Collection
+    {
+        return $customer->orders()
+            ->where('status', 'entregado')
+            ->whereDoesntHave('stamps')
+            ->with('items')
+            ->orderBy('delivered_at')
+            ->get()
+            ->filter(fn (Order $order) => self::stampsFor($order) > 0)
+            ->values();
+    }
+
+    /** Stamps the chosen past orders of this customer. Returns the number of sellos added. */
+    public static function stampPastOrders(Customer $customer, array $orderIds, ?int $userId): int
+    {
+        $orders = $customer->orders()->where('status', 'entregado')->whereIn('id', $orderIds)->orderBy('delivered_at')->get();
+        if ($orders->isEmpty()) {
+            throw ValidationException::withMessages(['orders' => 'Elige al menos un pedido entregado.']);
+        }
+
+        $added = 0;
+        $stamped = [];
+        foreach ($orders as $order) {
+            $count = self::stampOrder($order, $userId);
+            if ($count > 0) {
+                $added += $count;
+                $stamped[] = $order->code;
+            }
+        }
+        if ($added > 0) {
+            self::log($customer->id, $userId, 'past_orders_stamped', [
+                'details' => mb_substr(($added === 1 ? '1 sello' : "$added sellos").': '.implode(', ', $stamped), 0, 255),
+            ]);
+        }
+
+        return $added;
+    }
+
+    /**
+     * Sellos by hand for purchases that aren't orders in the app (before the app, a paper
+     * note…). $count sellos dated $purchasedOn, with a note. They count like any other sello
+     * and are undone the same way.
+     */
+    public static function addManualStamps(Customer $customer, mixed $count, mixed $purchasedOn, ?string $note, ?int $userId): int
+    {
+        $count = filter_var($count, FILTER_VALIDATE_INT);
+        if ($count === false || $count < 1 || $count > self::MAX_MANUAL) {
+            throw ValidationException::withMessages(['count' => 'Escribe de 1 a '.self::MAX_MANUAL.' sellos.']);
+        }
+        $day = filled($purchasedOn) ? Carbon::parse($purchasedOn)->startOfDay() : now()->startOfDay();
+        if ($day->greaterThan(now())) {
+            throw ValidationException::withMessages(['purchased_on' => 'La fecha de la compra no puede ser futura.']);
+        }
+        $note = filled($note) ? mb_substr(trim($note), 0, 255) : null;
+
+        DB::transaction(function () use ($customer, $count, $day, $note, $userId) {
+            $customer = Customer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
+            for ($seq = 1; $seq <= $count; $seq++) {
+                Stamp::create([
+                    'customer_id' => $customer->id,
+                    'order_id' => null,
+                    'seq' => $seq,
+                    'purchased_on' => $day->toDateString(),
+                    'note' => $note,
+                    'created_by' => $userId,
+                ]);
+            }
+            self::log($customer->id, $userId, 'manual_stamps', [
+                'details' => mb_substr(($count === 1 ? '1 sello' : "$count sellos").' del '.$day->locale('es')->isoFormat('D [de] MMMM [de] YYYY').($note ? ': '.$note : ''), 0, 255),
+            ]);
+            self::syncCoupons($customer, $userId);
+        });
+
+        return $count;
     }
 
     /** Undoes one sello. The coupon of a card that is no longer full is voided if unused. */

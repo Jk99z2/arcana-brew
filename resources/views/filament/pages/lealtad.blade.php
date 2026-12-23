@@ -130,6 +130,16 @@
                 </span>
             </div>
             <p class="arcana-loyalty-hint">El sello se agrega solo cuando su pedido queda como Entregado.</p>
+
+            <div class="arcana-loyalty-actions">
+                @if ($unstamped > 0)
+                    {{ $this->pastOrdersAction }}
+                @endif
+                {{ $this->manualStampsAction }}
+            </div>
+            @if ($unstamped > 0)
+                <p class="arcana-loyalty-hint">Tiene {{ $unstamped === 1 ? '1 pedido entregado' : $unstamped.' pedidos entregados' }} sin sello, de antes de la tarjeta.</p>
+            @endif
         </x-filament::section>
 
         <x-filament::section>
@@ -163,7 +173,11 @@
             @forelse ($stamps as $stamp)
                 <div @class(['arcana-loyalty-row', 'is-void' => $stamp->voided_at])>
                     <span>
-                        {{ $stamp->created_at->locale('es')->isoFormat('D MMM, H:mm') }} · {{ $stamp->order?->code }}
+                        @if ($stamp->isManual())
+                            {{ ($stamp->purchased_on ?? $stamp->created_at)->locale('es')->isoFormat('D MMM YYYY') }} · Compra a mano{{ $stamp->note ? ': '.$stamp->note : '' }}
+                        @else
+                            {{ ($stamp->purchased_on ?? $stamp->created_at)->locale('es')->isoFormat('D MMM YYYY') }} · {{ $stamp->order?->code }}
+                        @endif
                         @if ($stamp->creator) · {{ $stamp->creator->name }} @endif
                         @if ($stamp->voided_at)
                             · deshecho {{ $stamp->voided_at->locale('es')->isoFormat('D MMM, H:mm') }}{{ $stamp->voider ? ' por '.$stamp->voider->name : '' }}: {{ $stamp->void_reason }}
@@ -207,6 +221,7 @@
         .arcana-loyalty-progress li.is-on { background: #264429; border: 2px solid #264429; }
         .arcana-loyalty-progress span, .arcana-loyalty-hint { color: rgb(107 114 128); font-size: .875rem; }
         .arcana-loyalty-hint { margin-top: .5rem; }
+        .arcana-loyalty-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
         .arcana-loyalty-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid rgb(229 231 235); font-size: .9rem; }
         .arcana-loyalty-row:last-child { border-bottom: 0; }
         .arcana-loyalty-row.is-void { color: rgb(156 163 175); text-decoration: line-through; }

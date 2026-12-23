@@ -5,6 +5,16 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.16.0',
+        'date'    => '2026-12-23',
+        'title'   => 'Compras anteriores en la tarjeta',
+        'items'   => [
+            'En Lealtad, «Sellos de pedidos anteriores» da sello a los pedidos entregados de un cliente que todavía no tienen (por ejemplo, los de antes de la tarjeta). Ya vienen marcados; quitas los que no quieras. Un pedido nunca da sello dos veces.',
+            '«Agregar compras a mano» suma sellos por compras que no están en Pedidos (de antes de la app o de una libreta), con su fecha y una nota.',
+            'Los sellos a mano cuentan para el café gratis, salen en Sellos recientes como «Compra a mano» y se deshacen igual que los demás. Todo queda en la bitácora con quién lo hizo.',
+        ],
+    ],
+    [
         'version' => '1.15.0',
         'date'    => '2026-12-23',
         'title'   => 'Tarjeta de lealtad',

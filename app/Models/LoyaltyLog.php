@@ -12,6 +12,8 @@ class LoyaltyLog extends Model
 
     public const ACTIONS = [
         'stamp_voided' => 'Sello deshecho',
+        'manual_stamps' => 'Compras agregadas a mano',
+        'past_orders_stamped' => 'Sellos de pedidos anteriores',
         'reward_redeemed' => 'Cupón canjeado',
         'redemption_undone' => 'Canje deshecho',
         'reward_voided' => 'Cupón anulado',

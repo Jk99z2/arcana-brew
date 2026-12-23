@@ -65,9 +65,16 @@ class Loyalty
      */
     public static function progress(Customer $customer): array
     {
+        return self::progressFromCounts(
+            $customer->stamps()->live()->count(),
+            $customer->rewards()->where('type', 'free_coffee')->whereNull('voided_at')->count(),
+        );
+    }
+
+    /** progress() from counts already loaded (Customer::scopeWithLoyalty), for lists */
+    public static function progressFromCounts(int $stamps, int $cards): array
+    {
         $needed = self::stampsNeeded();
-        $stamps = $customer->stamps()->live()->count();
-        $cards = $customer->rewards()->where('type', 'free_coffee')->whereNull('voided_at')->count();
         $onCard = $stamps - $needed * $cards;
 
         return [

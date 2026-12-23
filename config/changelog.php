@@ -5,6 +5,16 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.17.0',
+        'date'    => '2026-12-23',
+        'title'   => 'Quién tiene tarjeta',
+        'items'   => [
+            'Lealtad muestra la lista de clientes con tarjeta, del más reciente al más antiguo, con cuántos sellos llevan y sus cupones. Toca uno para abrirlo.',
+            'El buscador de Lealtad encuentra por nombre (o parte de él) además de por celular.',
+            'En Clientes hay una columna Tarjeta («Con tarjeta» o «Sin tarjeta», con sus sellos), una pestaña «Con tarjeta» y un filtro. La tabla también busca por teléfono.',
+        ],
+    ],
+    [
         'version' => '1.16.0',
         'date'    => '2026-12-23',
         'title'   => 'Compras anteriores en la tarjeta',

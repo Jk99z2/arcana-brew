@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Customers;
 
+use App\Filament\Pages\Lealtad;
 use App\Filament\Resources\Customers\Pages\CreateCustomer;
 use App\Filament\Resources\Customers\Pages\EditCustomer;
 use App\Filament\Resources\Customers\Pages\ListCustomers;
@@ -104,7 +105,8 @@ class CustomerResource extends Resource
             ->modifyQueryUsing(fn (Builder $query) => $query
                 ->withCount(['orders as orders_count' => fn ($q) => $q->where('status', 'entregado')])
                 ->withSum(['orders as sold_total' => fn ($q) => $q->where('status', 'entregado')], 'total')
-                ->withMax('orders as last_order_at', 'created_at'))
+                ->withMax('orders as last_order_at', 'created_at')
+                ->withLoyalty())
             ->defaultSort('name')
             ->emptyStateHeading('Aún no hay clientes')
             ->emptyStateDescription('Agrégalos aquí o desde «Nuevo pedido».')
@@ -117,7 +119,17 @@ class CustomerResource extends Resource
                 TextColumn::make('phone')
                     ->label('Teléfono')
                     ->placeholder('—')
+                    ->searchable()
                     ->toggleable(),
+                // Tarjeta de lealtad: signed up at /tarjeta or not, and where their card is
+                TextColumn::make('registered_at')
+                    ->label('Tarjeta')
+                    ->badge()
+                    ->state(fn (Customer $record) => $record->hasCard() ? 'Con tarjeta' : 'Sin tarjeta')
+                    ->color(fn (Customer $record) => $record->hasCard() ? 'success' : 'gray')
+                    ->description(fn (Customer $record) => $record->hasCard() || $record->live_stamps > 0 ? $record->loyaltyLabel() : null)
+                    ->url(fn (Customer $record) => Lealtad::getUrl(['cliente' => $record->id]))
+                    ->sortable(),
                 TextColumn::make('balance')
                     ->label('Saldo')
                     ->formatStateUsing(fn (Customer $record) => $record->balanceLabel())
@@ -166,6 +178,14 @@ class CustomerResource extends Resource
                     ->label('Estado')
                     ->trueLabel('Activos')
                     ->falseLabel('Inactivos'),
+                TernaryFilter::make('card')
+                    ->label('Tarjeta de lealtad')
+                    ->trueLabel('Con tarjeta')
+                    ->falseLabel('Sin tarjeta')
+                    ->queries(
+                        true: fn (Builder $query) => $query->withCard(),
+                        false: fn (Builder $query) => $query->withoutCard(),
+                    ),
             ])
             ->recordActions([
                 self::abonoAction()->hiddenLabel()->tooltip('Registrar abono'),

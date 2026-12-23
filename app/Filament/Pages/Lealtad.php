@@ -28,7 +28,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Tarjeta de lealtad, staff side: find a customer by scanning their QR with the phone camera
- * or by phone, then record a sale (the caja, with the customer chosen), canjear a coupon,
+ * or by name or phone (or pick them from the list of customers with a tarjeta), then record a sale (the caja, with the customer chosen), canjear a coupon,
  * or undo a sello or a canje (with a reason, kept in the bitácora). Purchases from before the
  * tarjeta: «Sellos de pedidos anteriores» (delivered orders without a sello) and «Agregar compras
  * a mano» (purchases that aren't orders in the app).
@@ -37,6 +37,9 @@ class Lealtad extends Page
 {
     /** Searches (phone or QR) per partner per minute */
     public const SEARCHES_PER_MINUTE = 30;
+
+    /** Customers with a tarjeta listed on the page before choosing one (all of them are in Clientes › Con tarjeta) */
+    public const CARDHOLDERS_SHOWN = 50;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedQrCode;
 
@@ -53,14 +56,19 @@ class Lealtad extends Page
     #[Url(as: 'cliente')]
     public ?int $customerId = null;
 
-    public string $phone = '';
+    /** Name or phone typed in the search box */
+    public string $term = '';
 
-    /** Matches of a phone search: id => label */
+    /** Matches of a search: id => label */
     public array $matches = [];
 
     public ?string $searchError = null;
 
-    public function searchPhone(): void
+    /**
+     * Search by phone (4 or more digits, no letters: full number or its last digits) or by name
+     * (2 or more letters, any part of it).
+     */
+    public function search(): void
     {
         $this->matches = [];
         $this->searchError = null;
@@ -68,21 +76,37 @@ class Lealtad extends Page
             return;
         }
 
-        $digits = preg_replace('/\D+/', '', $this->phone);
-        if (strlen($digits) < 4) {
-            $this->searchError = 'Escribe al menos 4 números del celular.';
+        $term = trim($this->term);
+        $digits = preg_replace('/\D+/', '', $term);
+        $byPhone = ! preg_match('/\p{L}/u', $term);
 
-            return;
+        if ($byPhone) {
+            if (strlen($digits) < 4) {
+                $this->searchError = 'Escribe un nombre o al menos 4 números del celular.';
+
+                return;
+            }
+            $digits = strlen($digits) > 10 ? (Customer::normalizePhone($digits) ?? $digits) : $digits;
+            $query = Customer::where('phone', 'like', '%'.$digits.'%');
+        } else {
+            if (mb_strlen($term) < 2) {
+                $this->searchError = 'Escribe al menos 2 letras del nombre.';
+
+                return;
+            }
+            // % and _ are LIKE wildcards; names don't need them
+            $query = Customer::where('name', 'like', '%'.str_replace(['%', '_'], '', $term).'%');
         }
-        $digits = strlen($digits) > 10 ? (Customer::normalizePhone($digits) ?? $digits) : $digits;
 
-        $found = Customer::where('phone', 'like', '%'.$digits.'%')->orderBy('name')->limit(10)->get();
+        $found = $query->orderByDesc('active')->orderBy('name')->limit(10)->get();
         if ($found->count() === 1) {
             $this->select($found->first()->id);
         } elseif ($found->isEmpty()) {
-            $this->searchError = 'No hay clientes con ese celular.';
+            $this->searchError = $byPhone ? 'No hay clientes con ese celular.' : 'No hay clientes con ese nombre.';
         } else {
-            $this->matches = $found->mapWithKeys(fn (Customer $c) => [$c->id => $c->label().' · '.$c->phoneLabel()])->all();
+            $this->matches = $found->mapWithKeys(fn (Customer $c) => [
+                $c->id => $c->label().($c->phone ? ' · '.$c->phoneLabel() : '').($c->hasCard() ? ' · con tarjeta' : ''),
+            ])->all();
         }
     }
 
@@ -114,7 +138,7 @@ class Lealtad extends Page
     public function clear(): void
     {
         $this->customerId = null;
-        $this->phone = '';
+        $this->term = '';
         $this->matches = [];
         $this->searchError = null;
     }
@@ -128,7 +152,13 @@ class Lealtad extends Page
     {
         $customer = $this->customer();
         if (! $customer) {
-            return ['customer' => null];
+            // Who has a tarjeta, newest first, with where their card is
+            return [
+                'customer' => null,
+                'cardholders' => Customer::withCard()->withLoyalty()->orderByDesc('registered_at')->limit(self::CARDHOLDERS_SHOWN)->get(),
+                'cardholderCount' => Customer::withCard()->count(),
+                'listUrl' => CustomerResource::getUrl('index', ['activeTab' => 'con_tarjeta']),
+            ];
         }
 
         return [

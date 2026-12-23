@@ -72,7 +72,7 @@
 
     <x-filament::section>
         <x-slot name="heading">Buscar cliente</x-slot>
-        <x-slot name="description">Escanea el código de su tarjeta o escribe su celular.</x-slot>
+        <x-slot name="description">Escanea el código de su tarjeta o escribe su nombre o celular.</x-slot>
 
         <div class="arcana-loyalty-search">
             <div x-data="arcanaScanner($wire)" wire:ignore class="arcana-scanner">
@@ -82,9 +82,9 @@
                 <p x-show="msg" x-text="msg" x-cloak class="arcana-loyalty-error"></p>
             </div>
 
-            <form wire:submit="searchPhone" class="arcana-loyalty-phone">
+            <form wire:submit="search" class="arcana-loyalty-phone">
                 <x-filament::input.wrapper>
-                    <x-filament::input type="tel" inputmode="numeric" wire:model="phone" placeholder="Celular (o sus últimos 4 números)" aria-label="Celular" />
+                    <x-filament::input type="search" wire:model="term" placeholder="Nombre o celular (o sus últimos 4 números)" aria-label="Nombre o celular" />
                 </x-filament::input.wrapper>
                 <x-filament::button type="submit" color="gray" icon="heroicon-o-magnifying-glass">Buscar</x-filament::button>
             </form>
@@ -102,6 +102,30 @@
             </ul>
         @endif
     </x-filament::section>
+
+    @if (! $customer)
+        <x-filament::section>
+            <x-slot name="heading">Clientes con tarjeta ({{ $cardholderCount }})</x-slot>
+            <x-slot name="description">Los que se registraron en /tarjeta, del más reciente al más antiguo. Toca uno para abrirlo.</x-slot>
+            <x-slot name="afterHeader">
+                <x-filament::button tag="a" :href="$listUrl" color="gray" size="sm">Ver en Clientes</x-filament::button>
+            </x-slot>
+            @forelse ($cardholders as $c)
+                <div class="arcana-loyalty-row">
+                    <span>
+                        <x-filament::link tag="button" wire:click="select({{ $c->id }})">{{ $c->label() }}</x-filament::link>
+                        <span class="arcana-loyalty-hint">{{ $c->phoneLabel() }} · desde el {{ $c->registered_at->locale('es')->isoFormat('D MMM YYYY') }}</span>
+                    </span>
+                    <span>{{ $c->loyaltyLabel() }}</span>
+                </div>
+            @empty
+                <p class="arcana-loyalty-hint">Todavía nadie ha creado su tarjeta. Imprime el código con «QR para clientes».</p>
+            @endforelse
+            @if ($cardholderCount > count($cardholders))
+                <p class="arcana-loyalty-hint">Se muestran los {{ count($cardholders) }} más recientes; todos están en Clientes › Con tarjeta.</p>
+            @endif
+        </x-filament::section>
+    @endif
 
     @if ($customer)
         <x-filament::section>

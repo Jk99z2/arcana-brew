@@ -351,7 +351,7 @@ class LoyaltyTest extends TestCase
         $this->actingAs($this->admin);
 
         Livewire::test(Lealtad::class)
-            ->set('phone', '4567')->call('searchPhone')
+            ->set('term', '4567')->call('search')
             ->assertSet('customerId', $this->ana->id)
             ->call('clear')
             ->call('scanned', 'no es un token')
@@ -374,14 +374,69 @@ class LoyaltyTest extends TestCase
         $this->assertSame(9, Loyalty::progress($this->ana)['stamps']);
     }
 
+    public function test_staff_search_by_name_or_phone(): void
+    {
+        $this->actingAs($this->admin);
+        Customer::create(['name' => 'Anabel Ruiz', 'phone' => '3149990000']);
+        Customer::create(['name' => 'Beto Ana', 'phone' => null]);
+
+        Livewire::test(Lealtad::class)
+            ->set('term', 'ana')->call('search')
+            ->assertSet('customerId', null)
+            ->assertCount('matches', 3)
+            ->set('term', 'anabel')->call('search')
+            ->assertSet('customerId', Customer::where('name', 'Anabel Ruiz')->value('id'))
+            ->call('clear')
+            ->set('term', '314 123 4567')->call('search')
+            ->assertSet('customerId', $this->ana->id)
+            ->call('clear')
+            ->set('term', 'Zoe')->call('search')
+            ->assertSet('searchError', 'No hay clientes con ese nombre.')
+            ->set('term', 'a')->call('search')
+            ->assertSet('searchError', 'Escribe al menos 2 letras del nombre.')
+            ->set('term', '12')->call('search')
+            ->assertSet('searchError', 'Escribe un nombre o al menos 4 números del celular.');
+    }
+
+    public function test_customers_with_a_card_are_listed_in_lealtad_and_clientes(): void
+    {
+        $this->actingAs($this->admin);
+        $this->ana->forceFill(['pin' => '482913', 'registered_at' => now()])->save();
+        $beto = Customer::create(['name' => 'Beto Sin Tarjeta', 'phone' => '3140000001']);
+        $this->sales(12);
+
+        Livewire::test(Lealtad::class)
+            ->assertSee('Clientes con tarjeta (1)')
+            ->assertSee('2 de 10 · 1 cupón')
+            ->assertDontSee('Beto Sin Tarjeta')
+            ->call('select', $this->ana->id)
+            ->assertDontSee('Clientes con tarjeta');
+
+        Livewire::test(\App\Filament\Resources\Customers\Pages\ListCustomers::class)
+            ->assertCanSeeTableRecords([$this->ana, $beto])
+            ->assertSee('Con tarjeta')
+            ->assertSee('2 de 10 · 1 cupón')
+            ->filterTable('card', true)
+            ->assertCanSeeTableRecords([$this->ana])
+            ->assertCanNotSeeTableRecords([$beto])
+            ->filterTable('card', false)
+            ->assertCanSeeTableRecords([$beto])
+            ->assertCanNotSeeTableRecords([$this->ana]);
+
+        Livewire::test(\App\Filament\Resources\Customers\Pages\ListCustomers::class)
+            ->set('activeTab', 'con_tarjeta')
+            ->assertCanSeeTableRecords([$this->ana])
+            ->assertCanNotSeeTableRecords([$beto]);
+    }
+
     public function test_phone_search_is_rate_limited(): void
     {
         $this->actingAs($this->admin);
         $page = Livewire::test(Lealtad::class);
         for ($i = 0; $i < Lealtad::SEARCHES_PER_MINUTE; $i++) {
-            $page->set('phone', '0000')->call('searchPhone');
+            $page->set('term', '0000')->call('search');
         }
-        $page->set('phone', '4567')->call('searchPhone')
+        $page->set('term', '4567')->call('search')
             ->assertSet('searchError', 'Demasiadas búsquedas. Espera un minuto.')
             ->assertSet('customerId', null);
     }

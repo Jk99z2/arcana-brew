@@ -6,6 +6,7 @@ use App\Support\Loyalty;
 use App\Support\OrderTotals;
 use Illuminate\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Authenticatable as AuthenticatableContract;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
@@ -77,6 +78,36 @@ class Customer extends Model implements AuthenticatableContract
     public function loyaltyLog(): HasMany
     {
         return $this->hasMany(LoyaltyLog::class);
+    }
+
+    /** Signed up at /tarjeta (and their NIP wasn't erased) */
+    public function scopeWithCard(Builder $query): void
+    {
+        $query->whereNotNull('registered_at')->whereNotNull('pin');
+    }
+
+    public function scopeWithoutCard(Builder $query): void
+    {
+        $query->where(fn ($q) => $q->whereNull('registered_at')->orWhereNull('pin'));
+    }
+
+    /** Counts for card progress in lists: live_stamps, cards (free coffees earned), coupons (usable now) */
+    public function scopeWithLoyalty(Builder $query): void
+    {
+        $query->withCount([
+            'stamps as live_stamps' => fn ($q) => $q->whereNull('voided_at'),
+            'rewards as cards' => fn ($q) => $q->where('type', 'free_coffee')->whereNull('voided_at'),
+            'rewards as coupons' => fn ($q) => $q->available(),
+        ]);
+    }
+
+    /** "3 de 10 · 1 cupón", with the counts of scopeWithLoyalty */
+    public function loyaltyLabel(): string
+    {
+        $p = Loyalty::progressFromCounts((int) $this->live_stamps, (int) $this->cards);
+        $coupons = (int) $this->coupons;
+
+        return $p['on_card'].' de '.$p['needed'].($coupons > 0 ? ' · '.($coupons === 1 ? '1 cupón' : $coupons.' cupones') : '');
     }
 
     public function hasCard(): bool

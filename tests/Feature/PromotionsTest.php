@@ -366,11 +366,10 @@ class PromotionsTest extends TestCase
 
     // --- Pedidos en línea ----------------------------------------------------------------------
 
-    private function placeOnline(array $data = []): \Illuminate\Testing\TestResponse
+    private function placeOnline(Customer $partner, array $data = []): \Illuminate\Testing\TestResponse
     {
         return $this->postJson('/pedido', $data + [
-            'name' => 'Ana López',
-            'phone' => '3141234567',
+            'key' => $partner->order_key,
             'lines' => [['id' => $this->variant('Latte vainilla')->id, 'qty' => 2], ['id' => $this->variant('Americano')->id, 'qty' => 1]],
         ]);
     }
@@ -381,9 +380,14 @@ class PromotionsTest extends TestCase
         $this->promo(['name' => 'Solo en el panel', 'type' => 'percent', 'value' => 50, 'channel' => 'panel']);
         $this->promo(['name' => 'Bienvenida', 'type' => 'fixed', 'value' => 5, 'code' => 'HOLA', 'channel' => 'online']);
 
-        $this->get('/')->assertOk()->assertSee('id="customer-coupon"', false)->assertSee(json_encode(route('order.quote')), false);
+        $ana = Customer::create(['name' => 'Ana López', 'phone' => '3141234567', 'online_ordering' => true])->refresh();
+        $this->get('/')->assertOk()->assertDontSee('id="customer-coupon"', false);
+        $this->get('/pedir/'.$ana->order_key)->assertOk()->assertSee('id="customer-coupon"', false)->assertSee(json_encode(route('order.quote')), false);
 
-        $this->postJson('/pedido/cotizar', ['coupon' => 'hola', 'lines' => [['id' => $this->variant('Latte vainilla')->id, 'qty' => 2], ['id' => $this->variant('Americano')->id, 'qty' => 1]]])
+        // The preview needs a partner's link too
+        $this->postJson('/pedido/cotizar', ['lines' => [['id' => $this->variant('Americano')->id, 'qty' => 1]]])->assertForbidden();
+
+        $this->postJson('/pedido/cotizar', ['key' => $ana->order_key, 'coupon' => 'hola', 'lines' => [['id' => $this->variant('Latte vainilla')->id, 'qty' => 2], ['id' => $this->variant('Americano')->id, 'qty' => 1]]])
             ->assertOk()
             ->assertJson([
                 'subtotal' => '$110',
@@ -392,13 +396,13 @@ class PromotionsTest extends TestCase
                 'total' => '$65',
                 'coupon_error' => null,
             ]);
-        $this->postJson('/pedido/cotizar', ['coupon' => 'XX', 'lines' => [['id' => $this->variant('Americano')->id, 'qty' => 1]]])
+        $this->postJson('/pedido/cotizar', ['key' => $ana->order_key, 'coupon' => 'XX', 'lines' => [['id' => $this->variant('Americano')->id, 'qty' => 1]]])
             ->assertOk()->assertJson(['discount' => 0, 'total' => '$30', 'coupon_error' => 'No existe el cupón XX.']);
 
-        $this->placeOnline(['coupon' => 'NOPE'])->assertStatus(422)->assertJsonValidationErrors(['coupon' => 'No existe el cupón NOPE.']);
+        $this->placeOnline($ana, ['coupon' => 'NOPE'])->assertStatus(422)->assertJsonValidationErrors(['coupon' => 'No existe el cupón NOPE.']);
         $this->assertSame(0, Order::count());
 
-        $this->placeOnline(['coupon' => 'hola'])->assertCreated();
+        $this->placeOnline($ana, ['coupon' => 'hola'])->assertCreated();
         $order = Order::latest('id')->firstOrFail();
         $this->assertSame('65.00', $order->total);
         $this->assertSame('HOLA', $order->coupon_code);

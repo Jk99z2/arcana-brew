@@ -58,6 +58,7 @@ class Order extends Model
             'ready_at' => 'datetime',
             'delivered_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'seen_at' => 'datetime',
         ];
     }
 
@@ -155,6 +156,30 @@ class Order extends Model
     public function scopeOpen(Builder $query): void
     {
         $query->whereIn('status', self::OPEN);
+    }
+
+    /** Avisos de pedidos: online orders nobody on the team has looked at yet */
+    public function scopeUnseen(Builder $query): void
+    {
+        $query->where('source', 'web')->whereNull('seen_at');
+    }
+
+    /**
+     * Seen by $userId (Avisos de pedidos, or opening the order). Written straight to the table:
+     * it isn't a change to the order, so no Historial, cobros, sellos or avisos, and updated_at
+     * stays as it was. Returns how many were still unseen.
+     */
+    public static function markSeen(iterable|int $ids, ?int $userId): int
+    {
+        return self::query()->whereKey(is_int($ids) ? [$ids] : collect($ids)->all())
+            ->whereNull('seen_at')
+            ->toBase()
+            ->update(['seen_at' => now(), 'seen_by' => $userId]);
+    }
+
+    public function seer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'seen_by');
     }
 
     /** Taken today (app time zone) */

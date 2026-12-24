@@ -27,6 +27,10 @@ use LogicException;
  * cancel it while it's Nuevo, and get its avisos. The cart sends JSON with fetch(); a form on
  * another site can't send JSON here, which (with the rate limits) keeps out junk orders.
  *
+ * Only customers the staff switch on in Clientes can order (1.19.0): their own link
+ * /pedir/{order_key} shows the menu with «Hacer mi pedido», and the cart sends that key. The
+ * public menu (/) offers WhatsApp only.
+ *
  * Prices always come from the menu, never from the browser. Payment is at pickup (Cobros).
  */
 class OnlineOrderController extends Controller
@@ -44,52 +48,45 @@ class OnlineOrderController extends Controller
             return response()->json(['message' => 'No pudimos recibir tu pedido.'], 422);
         }
 
+        // Only customers switched on in Clientes, from their own link (/pedir/{order_key})
+        $customer = Customer::forOrderKey($request->input('key'));
+        if (! $customer) {
+            return response()->json(['message' => 'Esta liga para pedir ya no funciona. Pídenos una nueva o manda tu pedido por WhatsApp.'], 403);
+        }
+
         $limits = config('cafe.online');
-        $request->merge(['phone' => Customer::normalizePhone((string) $request->input('phone'))]);
         $data = Validator::make($request->all(), [
-            'name' => ['required', 'string', 'max:60'],
-            'phone' => ['required', 'regex:/^[0-9]{10}$/'],
             'notes' => ['nullable', 'string', 'max:300'],
             'coupon' => ['nullable', 'string', 'max:30'],
             'lines' => ['required', 'array', 'min:1', 'max:'.$limits['max_lines']],
             'lines.*.id' => ['required', 'integer'],
             'lines.*.qty' => ['required', 'integer', 'min:1', 'max:'.$limits['max_qty']],
         ], [
-            'name.required' => 'Escribe tu nombre.',
-            'phone.required' => 'Escribe tu celular.',
-            'phone.regex' => 'Escribe tu celular a 10 dígitos.',
             'lines.required' => 'Tu pedido está vacío.',
             'lines.min' => 'Tu pedido está vacío.',
             'lines.max' => 'Son demasiados productos para un pedido.',
             'lines.*.qty.max' => 'Son hasta '.$limits['max_qty'].' de cada producto. Para más, escríbenos por WhatsApp.',
-        ], ['name' => 'nombre', 'phone' => 'celular', 'notes' => 'notas'])->validate();
+        ], ['notes' => 'notas'])->validate();
 
-        $open = Order::open()->where('source', 'web')->where('customer_phone', $data['phone'])->count();
-        if ($open >= $limits['max_open_per_phone']) {
-            throw ValidationException::withMessages(['phone' => 'Ya tienes '.$open.' pedidos en curso con este celular. Espera a recogerlos o escríbenos por WhatsApp.']);
+        $open = Order::open()->where('source', 'web')->where('customer_id', $customer->id)->count();
+        if ($open >= $limits['max_open_per_customer']) {
+            throw ValidationException::withMessages(['lines' => 'Ya tienes '.$open.' pedidos en curso. Espera a recogerlos o escríbenos por WhatsApp.']);
         }
 
         $lines = array_map(fn ($line) => array_intersect_key($line, array_flip(['variant_id', 'qty', 'unit_price'])), $this->menuLines($data['lines']));
 
-        // A phone the staff already has in Clientes: the order goes on that customer (sellos, cuenta)
-        $name = trim($data['name']);
-        $customer = Customer::where('phone', $data['phone'])->first();
-        $notes = trim((string) ($data['notes'] ?? ''));
-        if ($customer && mb_strtolower($customer->name) !== mb_strtolower($name)) {
-            $notes = trim('Nombre en la página: '.$name."\n".$notes);
-        }
-
-        $order = DB::transaction(function () use ($customer, $name, $notes, $lines, $data) {
+        // Name and phone as they are in Clientes: sellos and cuenta as for any order with a customer
+        $order = DB::transaction(function () use ($customer, $lines, $data) {
             $order = OrderBook::save([
-                'customer_id' => $customer?->id,
-                'customer_name' => $name,
+                'customer_id' => $customer->id,
+                'customer_name' => $customer->name,
                 'source' => 'web',
-                'notes' => $notes,
+                'notes' => trim((string) ($data['notes'] ?? '')),
                 'coupon_code' => $data['coupon'] ?? null,
             ], $lines);
             $order->forceFill([
                 'public_token' => Str::random(40),
-                'customer_phone' => $data['phone'],
+                'customer_phone' => $customer->phone,
             ])->save();
 
             return $order;
@@ -115,6 +112,10 @@ class OnlineOrderController extends Controller
         }
         if (! $settings->all()['online_orders']) {
             return response()->json(['message' => 'Por ahora no estamos recibiendo pedidos en línea.'], 403);
+        }
+        // Same as ordering: only from a customer's own link
+        if (! Customer::forOrderKey($request->input('key'))) {
+            return response()->json(['message' => 'Esta liga para pedir ya no funciona.'], 403);
         }
         $limits = config('cafe.online');
         $data = Validator::make($request->all(), [
@@ -170,6 +171,22 @@ class OnlineOrderController extends Controller
         }
 
         return $lines;
+    }
+
+    /** /pedir/{key}: the menu with ordering, for one customer switched on in Clientes */
+    public function partner(string $key, CafeSettings $settings): View
+    {
+        $customer = Customer::forOrderKey($key) ?? abort(404);
+
+        return view('home', ['cafe' => $settings->all(), 'partner' => $customer]);
+    }
+
+    /** Their link opens like an app from the home screen (start_url = the link) */
+    public function partnerManifest(string $key, SeoController $seo, CafeSettings $settings): JsonResponse
+    {
+        $customer = Customer::forOrderKey($key) ?? abort(404);
+
+        return $seo->manifest($settings, route('order.partner', $customer->order_key, false));
     }
 
     public function show(string $token, CafeSettings $settings): View

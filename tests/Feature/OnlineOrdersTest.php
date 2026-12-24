@@ -19,17 +19,24 @@ use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Tests\TestCase;
 
-/** Pedidos en línea: ordering from the menu page, the live order page and its avisos */
+/**
+ * Pedidos en línea: ordering from a customer's own link (/pedir/...), the live order page and
+ * its avisos. Who may order and Avisos de pedidos: PartnerOrdersTest.
+ */
 class OnlineOrdersTest extends TestCase
 {
     use RefreshDatabase;
 
     private User $admin;
 
+    /** Switched on in Clientes: orders from her own link */
+    private Customer $ana;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->admin = User::factory()->create(['name' => 'Enrique']);
+        $this->ana = Customer::create(['name' => 'Ana López', 'phone' => '314 123 4567', 'online_ordering' => true]);
         // Avisos go out after the response; in tests, right away
         $this->withoutDefer();
         Http::preventStrayRequests();
@@ -47,7 +54,7 @@ class OnlineOrdersTest extends TestCase
             ['id' => $this->variant('Cold brew latte natural', 'pet')->id, 'qty' => 1],
         ];
 
-        return $this->postJson('/pedido', $data + ['name' => 'Ana López', 'phone' => '314 123 4567', 'notes' => 'Sin azúcar', 'lines' => $lines]);
+        return $this->postJson('/pedido', $data + ['key' => $this->ana->order_key, 'notes' => 'Sin azúcar', 'lines' => $lines]);
     }
 
     private function placed(array $data = []): Order
@@ -62,16 +69,39 @@ class OnlineOrdersTest extends TestCase
         $this->postJson("/pedido/{$order->public_token}/avisos", ['subscription' => ['endpoint' => $endpoint] + $phone['subscription']])->assertOk();
     }
 
-    public function test_the_cart_offers_ordering_on_the_page_and_whatsapp_and_sets_no_cookie(): void
+    public function test_the_public_menu_offers_whatsapp_only(): void
     {
         $response = $this->get('/')->assertOk()
+            ->assertDontSee('id="place-order"', false)
+            ->assertSee('id="customer-name"', false)
+            ->assertSee('Enviar pedido por WhatsApp');
+        $this->assertSame([], $response->headers->getCookies(), 'the menu page stays cookie-free');
+        $this->assertStringNotContainsString($this->ana->order_key, $response->getContent());
+    }
+
+    public function test_a_customers_link_offers_ordering_and_whatsapp_and_sets_no_cookie(): void
+    {
+        $url = $this->ana->orderUrl();
+        $this->assertSame(url('/pedir/'.$this->ana->order_key), $url);
+
+        $response = $this->get($url)->assertOk()
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
             ->assertSee('id="place-order"', false)
             ->assertSee('Hacer mi pedido')
-            ->assertSee('id="customer-phone"', false)
+            ->assertSee('Pides como <strong>Ana López</strong>', false)
+            ->assertSee('Hola, Ana.')
+            ->assertDontSee('id="customer-phone"', false)
             ->assertSee('Enviar pedido por WhatsApp')
-            ->assertSee('Pagas al recogerlo.');
-        $this->assertSame([], $response->headers->getCookies(), 'the menu page stays cookie-free');
+            ->assertSee('Pagas al recogerlo.')
+            ->assertSee('<meta name="referrer" content="no-referrer">', false)
+            ->assertSee('<meta name="robots" content="noindex, nofollow">', false)
+            ->assertSee('href="'.route('order.partner.manifest', $this->ana->order_key).'"', false)
+            ->assertDontSee('rel="canonical"', false);
+        $this->assertSame([], $response->headers->getCookies(), 'the link stays cookie-free');
         $this->assertStringContainsString(json_encode(route('order.store')), $response->getContent());
+
+        $this->get('/pedir/'.str_repeat('x', 40))->assertNotFound();
+        $this->get('/pedir/corto')->assertNotFound();
     }
 
     public function test_an_order_from_the_page_takes_the_menu_prices_and_gets_its_own_page(): void
@@ -88,7 +118,8 @@ class OnlineOrdersTest extends TestCase
         $this->assertSame('nuevo', $order->status);
         $this->assertSame('Ana López', $order->customer_name);
         $this->assertSame('3141234567', $order->customer_phone);
-        $this->assertNull($order->customer_id);
+        $this->assertSame($this->ana->id, $order->customer_id);
+        $this->assertNull($order->seen_at, 'new for Avisos de pedidos');
         $this->assertNull($order->created_by);
         $this->assertSame('Sin azúcar', $order->notes);
         $this->assertSame('135.00', $order->total, '3 × $30 + $45');
@@ -111,9 +142,7 @@ class OnlineOrdersTest extends TestCase
 
     public function test_bad_orders_are_refused_with_a_message(): void
     {
-        $this->post('/pedido', ['name' => 'Ana', 'phone' => '3141234567'])->assertStatus(415);
-        $this->place(['phone' => '12345'])->assertStatus(422)->assertJsonValidationErrors(['phone' => 'Escribe tu celular a 10 dígitos.']);
-        $this->place(['name' => ''])->assertStatus(422)->assertJsonValidationErrors(['name' => 'Escribe tu nombre.']);
+        $this->post('/pedido', ['key' => $this->ana->order_key])->assertStatus(415);
         $this->place(lines: [])->assertStatus(422)->assertJsonValidationErrors(['lines' => 'Tu pedido está vacío.']);
         $this->place(lines: [['id' => $this->variant('Americano')->id, 'qty' => 21]])->assertStatus(422);
         $this->place(lines: [['id' => $this->variant('Americano')->id, 'qty' => 15], ['id' => $this->variant('Americano')->id, 'qty' => 15]])->assertStatus(422);
@@ -127,12 +156,12 @@ class OnlineOrdersTest extends TestCase
         $this->assertSame(0, Order::count());
     }
 
-    public function test_one_phone_can_have_three_open_orders(): void
+    public function test_one_customer_can_have_three_open_orders(): void
     {
         foreach (range(1, 3) as $i) {
             $this->place()->assertCreated();
         }
-        $this->place()->assertStatus(422)->assertJsonValidationErrors('phone');
+        $this->place()->assertStatus(422)->assertJsonValidationErrors(['lines' => 'Ya tienes 3 pedidos en curso. Espera a recogerlos o escríbenos por WhatsApp.']);
 
         Order::first()->markDelivered();
         $this->place()->assertCreated();
@@ -142,9 +171,9 @@ class OnlineOrdersTest extends TestCase
     {
         app(CafeSettings::class)->save(['online_orders' => false]);
 
-        $this->get('/')->assertOk()
+        $this->get($this->ana->orderUrl())->assertOk()
             ->assertDontSee('id="place-order"', false)
-            ->assertDontSee('id="customer-phone"', false)
+            ->assertSee('Por ahora no estamos recibiendo pedidos en línea.')
             ->assertSee('Enviar pedido por WhatsApp');
         $this->place()->assertStatus(403)->assertJson(['message' => 'Por ahora no estamos recibiendo pedidos en línea. Puedes mandarlo por WhatsApp.']);
     }
@@ -160,18 +189,20 @@ class OnlineOrdersTest extends TestCase
         $this->assertFalse(app(CafeSettings::class)->formState()['online_orders']);
     }
 
-    public function test_a_phone_in_clientes_puts_the_order_on_that_customer(): void
+    public function test_the_order_goes_on_the_customer_with_their_name_from_clientes(): void
     {
-        $ana = Customer::create(['name' => 'Ana María López', 'phone' => '3141234567']);
+        // Renamed in Clientes: new orders take the new name
+        $this->ana->update(['name' => 'Ana María López']);
 
-        $order = $this->placed(['name' => 'Anita', 'phone' => '+52 314 123 4567']);
-        $this->assertSame($ana->id, $order->customer_id);
+        $order = $this->placed(['name' => 'Otra persona', 'phone' => '3149999999']);
+        $this->assertSame($this->ana->id, $order->customer_id);
         $this->assertSame('Ana María López', $order->customer_name);
-        $this->assertSame("Nombre en la página: Anita\nSin azúcar", $order->notes);
+        $this->assertSame('3141234567', $order->customer_phone, 'a name or phone sent by the browser is ignored');
+        $this->assertSame('Sin azúcar', $order->notes);
 
         // Delivered: the tarjeta de lealtad gets its sello as for any order with a customer
         $order->markDelivered();
-        $this->assertSame(1, $ana->stamps()->count());
+        $this->assertSame(1, $this->ana->stamps()->count());
     }
 
     public function test_the_page_follows_the_staff_changes(): void
@@ -411,7 +442,14 @@ class OnlineOrdersTest extends TestCase
             ->assertSee('iOS 16.4');
         $this->get('/')->assertSee('href="'.route('install').'"', false);
 
-        $this->get('/site.webmanifest')->assertJson(['scope' => '/', 'start_url' => '/', 'display' => 'standalone']);
+        $this->get('/site.webmanifest')->assertJson(['scope' => '/', 'start_url' => '/', 'id' => '/', 'display' => 'standalone']);
+
+        // Installed from a customer's link, the app opens on that link
+        $path = '/pedir/'.$this->ana->order_key;
+        $this->get($path.'/app.webmanifest')->assertOk()
+            ->assertHeader('Content-Type', 'application/manifest+json')
+            ->assertJson(['scope' => '/', 'start_url' => $path, 'id' => $path, 'display' => 'standalone']);
+        $this->get('/pedir/'.str_repeat('x', 40).'/app.webmanifest')->assertNotFound();
     }
 
     /** The aviso the fake push service got for an endpoint ending in $name, decrypted as the phone would */

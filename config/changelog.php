@@ -5,7 +5,7 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
-        'version' => '1.19.0',
+        'version' => '1.20.0',
         'date'    => '2026-12-24',
         'title'   => 'Promociones y cupones',
         'items'   => [
@@ -13,9 +13,22 @@ return [
             'Cada promoción puede aplicar ciertos días de la semana, entre dos fechas y en un horario (por ejemplo, 2x1 en lattes los lunes de 8:00 a 10:00). Se enciende y se apaga sin borrarla.',
             'Cupones: ponle un código a una promoción y solo aplica cuando lo escriben. Puede pedir un pedido mínimo y tener un máximo de usos.',
             'En la caja de Pedidos las promociones del día se aplican solas: ves el subtotal, cada descuento y el total. Hay un campo Cupón y la casilla «Sin promociones».',
-            'En los pedidos en línea las promociones también se aplican solas, el cliente puede escribir un cupón y ve el descuento antes de pedir y en la página de su pedido.',
+            'En los pedidos en línea las promociones también se aplican solas, el cliente puede escribir un cupón desde su liga para pedir y ve el descuento antes de pedir y en la página de su pedido.',
             'Una bebida recibe una sola promoción, la que más descuenta. Las bebidas con precio cambiado a mano (termo) y los cafés gratis de la tarjeta no reciben promociones.',
             'Reportes tiene la tabla Promociones: cuántos pedidos usaron cada una y cuánto descontó. Las ventas ya cuentan con el descuento.',
+        ],
+    ],
+    [
+        'version' => '1.19.0',
+        'date'    => '2026-12-24',
+        'title'   => 'Pedidos en línea solo para tus clientes, y Avisos',
+        'items'   => [
+            'Solo piden en línea los clientes que tú eliges: en Clientes, enciende «Puede pedir en línea». Cada uno recibe su propia liga para pedir; mándasela desde «Liga para pedir» (con botón para WhatsApp).',
+            'La página pública ya no tiene «Hacer mi pedido»: cualquiera ve el menú y el carrito solo ofrece WhatsApp.',
+            'Con su liga, el cliente pide sin escribir su nombre ni celular (salen de Clientes) y puede agregarla a su pantalla de inicio como app. Si tiene tarjeta de lealtad, también la encuentra en «Mi tarjeta».',
+            'Apagar la casilla o el cliente hace que su liga deje de funcionar. «Cambiar liga» hace una nueva si alguien más la tiene.',
+            'Nueva sección Avisos: los pedidos en línea llegan al momento, resaltados hasta que alguien los ve, con un número en el menú lateral. Desde ahí los marcas Visto, Listo o Entregado. Opcional: sonido y vibración mientras está abierta.',
+            'Hasta 3 pedidos abiertos por cliente (antes, por celular).',
         ],
     ],
     [

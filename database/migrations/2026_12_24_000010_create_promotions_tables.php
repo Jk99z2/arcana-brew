@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Promociones (1.19.0): discounts, 2x1 / 3x2, special prices and coupons, with the days, dates
+ * Promociones (1.20.0): discounts, 2x1 / 3x2, special prices and coupons, with the days, dates
  * and hours they run. App\Support\Promotions works them out; OrderBook writes the result:
  * each line's discount (order_items.discount, line_total already net), the order's discount,
  * and one order_promotions row per promotion used (a copy of its name, so history stays).

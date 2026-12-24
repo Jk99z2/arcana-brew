@@ -33,7 +33,9 @@ class EditCustomer extends EditRecord
                 ->icon(Heroicon::OutlinedQrCode)
                 ->color('gray')
                 ->url(fn (Customer $record) => Lealtad::getUrl(['cliente' => $record->id])),
+            CustomerResource::orderLinkAction(),
             Lealtad::makeResetPinAction(fn () => $this->getRecord()),
+            CustomerResource::renewOrderLinkAction(),
             DeleteAction::make()->visible(fn (Customer $record) => CustomerResource::canDelete($record)),
         ];
     }

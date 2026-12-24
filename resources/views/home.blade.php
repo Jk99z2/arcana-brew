@@ -190,6 +190,15 @@
         <label for="customer-notes">Notas</label>
         <textarea id="customer-notes" maxlength="300" placeholder="Sin azúcar, para llevar, etc."></textarea>
 
+        @if ($cafe['online_orders'])
+            <label for="customer-coupon">Cupón (opcional)</label>
+            <input id="customer-coupon" type="text" maxlength="30" placeholder="Si tienes un código, escríbelo aquí" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <p class="drawer__coupon-error" id="coupon-error" role="status" hidden></p>
+
+            {{-- Promociones del día y el cupón, calculados en el servidor (OnlineOrderController::quote) --}}
+            <ul class="drawer__promos" id="cart-promos" hidden></ul>
+        @endif
+
         <div class="drawer__total">
             <span>Total</span>
             <span data-cart-total>$0</span>
@@ -227,6 +236,7 @@
             'alphabet' => \App\Support\OrderCode::ALPHABET,
             'online'   => $cafe['online_orders'] && empty($preview),
             'orderUrl' => route('order.store'),
+            'quoteUrl' => route('order.quote'),
             'orderPage' => url('/pedido'),
         ];
     @endphp
@@ -248,6 +258,9 @@
     const phoneInput = document.getElementById('customer-phone');
     const notesInput = document.getElementById('customer-notes');
     const orderError = document.getElementById('order-error');
+    const couponInput = document.getElementById('customer-coupon');
+    const couponError = document.getElementById('coupon-error');
+    const promosList  = document.getElementById('cart-promos');
 
     const qtyOf = id => cart.get(id)?.qty ?? 0;
     let placing = false;
@@ -273,6 +286,7 @@
         countEl.textContent = units;
         countLabel.textContent = units === 1 ? 'artículo' : 'artículos';
         totalEls.forEach(el => el.textContent = money(total));
+        if (placeBtn) scheduleQuote();
         bar.hidden = units === 0;
         sendBtn.disabled = units === 0;
         if (placeBtn) placeBtn.disabled = units === 0 || placing;
@@ -316,6 +330,46 @@
             list.appendChild(li);
         });
     }
+
+    // Promociones: the server says what the cart costs with today's promos and the cupón.
+    // Until it answers (or if it can't), the menu total stays.
+    let quoteTimer = null, quoteSeq = 0;
+    function scheduleQuote() {
+        clearTimeout(quoteTimer);
+        quoteTimer = setTimeout(quote, 350);
+    }
+    async function quote() {
+        const seq = ++quoteSeq;
+        const coupon = couponInput ? couponInput.value.trim() : '';
+        if (cart.size === 0) {
+            promosList.hidden = true;
+            couponError.hidden = true;
+            return;
+        }
+        try {
+            const res = await fetch(cfg.quoteUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({ coupon, lines: [...cart.values()].map(i => ({ id: Number(i.id), qty: i.qty })) }),
+            });
+            if (!res.ok || seq !== quoteSeq) return;
+            const data = await res.json();
+            promosList.replaceChildren(...(data.discount > 0 ? [['Subtotal', data.subtotal], ...data.discounts.map(d => [d.name, d.amount])] : []).map(([label, amount]) => {
+                const li = document.createElement('li');
+                const name = document.createElement('span');
+                name.textContent = label;
+                const value = document.createElement('span');
+                value.textContent = amount;
+                li.append(name, value);
+                return li;
+            }));
+            promosList.hidden = data.discount <= 0;
+            if (data.discount > 0) totalEls.forEach(el => el.textContent = data.total);
+            couponError.textContent = coupon !== '' ? (data.coupon_error || '') : '';
+            couponError.hidden = !couponError.textContent;
+        } catch (e) { /* offline: the menu total stays */ }
+    }
+    couponInput?.addEventListener('change', () => { if (placeBtn) scheduleQuote(); });
 
     // Wire up each presentación (botella, vaso...) of the menu cards
     document.querySelectorAll('.menu-card:not(.is-soldout) .variant').forEach(row => {
@@ -413,6 +467,7 @@
                     body: JSON.stringify({
                         name, phone,
                         notes: notesInput.value.trim(),
+                        coupon: couponInput ? couponInput.value.trim() : '',
                         website: document.getElementById('customer-website')?.value || '',
                         lines: [...cart.values()].map(i => ({ id: Number(i.id), qty: i.qty })),
                     }),

@@ -58,8 +58,9 @@ class MenuSeedTest extends TestCase
     public function test_older_installs_get_one_vaso_presentation_with_the_old_price(): void
     {
         // Back to the schema before presentaciones (menu_items.price), with an old product in it.
-        // 9 steps: online orders, manual stamps, loyalty, visits, payments, customers/orders, recipes, the seeded menu, presentaciones.
-        $this->artisan('migrate:rollback', ['--step' => 9])->assertSuccessful();
+        // Every migration from presentaciones on (later ones included, so new migrations don't break the count)
+        $steps = DB::table('migrations')->where('migration', '>=', '2026_12_20_000000_create_menu_item_variants_table')->count();
+        $this->artisan('migrate:rollback', ['--step' => $steps])->assertSuccessful();
         $this->assertTrue(Schema::hasColumn('menu_items', 'price'));
         $this->assertFalse(Schema::hasTable('menu_item_variants'));
         DB::table('menu_items')->insert(['name' => 'Café en grano', 'description' => '', 'price' => 220, 'tone' => 'bronze', 'sort' => 99, 'created_at' => now(), 'updated_at' => now()]);

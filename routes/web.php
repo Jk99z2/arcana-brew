@@ -42,6 +42,7 @@ Route::withoutMiddleware([
     // Pedidos en línea: no session either. The secret address of each order lets the customer
     // follow it, cancel it while it's Nuevo and turn its avisos on (OnlineOrderController).
     Route::post('/pedido', [OnlineOrderController::class, 'store'])->middleware('throttle:pedido-nuevo')->name('order.store');
+    Route::post('/pedido/cotizar', [OnlineOrderController::class, 'quote'])->middleware('throttle:pedido-cotizar')->name('order.quote');
     Route::middleware(NoIndex::class)->prefix('pedido/{token}')->where(['token' => '[A-Za-z0-9]{32,48}'])->group(function () {
         Route::get('/', [OnlineOrderController::class, 'show'])->name('order.show');
         Route::get('/estado', [OnlineOrderController::class, 'status'])->middleware('throttle:pedido-estado')->name('order.status');

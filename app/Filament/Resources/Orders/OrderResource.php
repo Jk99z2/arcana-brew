@@ -115,6 +115,7 @@ class OrderResource extends Resource
                     ->label('Total')
                     ->formatStateUsing(fn ($state) => OrderTotals::format($state))
                     ->alignEnd()
+                    ->description(fn (Order $record) => OrderTotals::cents($record->discount) > 0 ? 'Promo −'.OrderTotals::format($record->discount) : null)
                     ->sortable(),
                 TextColumn::make('status')
                     ->label('Estado')
@@ -229,12 +230,26 @@ class OrderResource extends Resource
                 TextEntry::make('lines')
                     ->hiddenLabel()
                     ->state(fn (Order $record) => $record->items->map(fn ($item) => $item->summary()
-                        .' — '.OrderTotals::format($item->line_total)
+                        .' — '.OrderTotals::format($item->gross())
                         .($item->qty > 1 ? ' ('.OrderTotals::format($item->unit_price).' c/u)' : '')
                         .($item->priceEdited() ? ' · precio cambiado a mano (menú: '.OrderTotals::format($item->list_price).')' : ''))
                         ->all())
                     ->listWithLineBreaks()
                     ->bulleted(),
+                TextEntry::make('promotions_list')
+                    ->label('Promociones')
+                    ->state(fn (Order $record) => $record->promotions->map(fn ($promo) => $promo->label().' — −'.OrderTotals::format($promo->amount))
+                        ->push('Subtotal '.OrderTotals::format($record->subtotal()).' · descuento −'.OrderTotals::format($record->discount).' · total '.OrderTotals::format($record->total))
+                        ->all())
+                    ->listWithLineBreaks()
+                    ->visible(fn (Order $record) => $record->promotions->isNotEmpty()),
+                TextEntry::make('coupon_code')
+                    ->label('Cupón')
+                    ->visible(fn (Order $record) => filled($record->coupon_code) && $record->promotions->isEmpty()),
+                TextEntry::make('promos_off')
+                    ->hiddenLabel()
+                    ->state('Guardado «Sin promociones».')
+                    ->visible(fn (Order $record) => $record->promos_off),
             ]),
             Section::make('Cobros')
                 ->visible(fn (Order $record) => $record->allocations()->exists())

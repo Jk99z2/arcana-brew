@@ -17,6 +17,7 @@ use LogicException;
 /**
  * Pedido, recorded in the admin. Status: nuevo → listo → entregado, or cancelado (with a reason).
  * Orders are never deleted. A sale counts on the day it was delivered (delivered_at).
+ * total is what the customer pays, after promociones (discount, order_promotions).
  * Payment is separate from the status: paid is the sum of its allocations (App\Support\Ledger),
  * and paymentStatus() says Pagado, Parcial or Pendiente.
  */
@@ -41,17 +42,19 @@ class Order extends Model
 
     public const PAYMENT_STATUSES = ['pagado' => 'Pagado', 'parcial' => 'Parcial', 'pendiente' => 'Pendiente'];
 
-    protected $fillable = ['code', 'customer_id', 'customer_name', 'customer_phone', 'source', 'status', 'total', 'notes', 'created_by'];
+    protected $fillable = ['code', 'customer_id', 'customer_name', 'customer_phone', 'source', 'status', 'total', 'notes', 'created_by', 'coupon_code', 'promos_off'];
 
     protected $hidden = ['public_token'];
 
-    protected $attributes = ['status' => 'nuevo', 'source' => 'panel', 'total' => 0, 'paid' => 0];
+    protected $attributes = ['status' => 'nuevo', 'source' => 'panel', 'total' => 0, 'paid' => 0, 'discount' => 0, 'promos_off' => false];
 
     protected function casts(): array
     {
         return [
             'total' => 'decimal:2',
             'paid' => 'decimal:2',
+            'discount' => 'decimal:2',
+            'promos_off' => 'boolean',
             'ready_at' => 'datetime',
             'delivered_at' => 'datetime',
             'cancelled_at' => 'datetime',
@@ -61,6 +64,18 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class)->orderBy('sort')->orderBy('id');
+    }
+
+    /** Promociones this order got (App\Support\Promotions), with what each took off */
+    public function promotions(): HasMany
+    {
+        return $this->hasMany(OrderPromotion::class)->orderBy('id');
+    }
+
+    /** Before promotions: what the lines cost at the prices charged */
+    public function subtotal(): string
+    {
+        return OrderTotals::money(OrderTotals::cents($this->total) + OrderTotals::cents($this->discount));
     }
 
     public function customer(): BelongsTo

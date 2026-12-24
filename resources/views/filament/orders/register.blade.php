@@ -89,9 +89,12 @@
                         </div>
                         @if ($line['list_price'] !== null && is_numeric($line['unit_price']) && ! \App\Support\OrderTotals::same($line['unit_price'], $line['list_price']))
                             <div class="arcana-caja__edited">
-                                Precio cambiado a mano (menú: {{ \App\Support\OrderTotals::format($line['list_price']) }}).
+                                Precio cambiado a mano (menú: {{ \App\Support\OrderTotals::format($line['list_price']) }}), sin promociones.
                                 <button type="button" wire:click="resetPrice('{{ $key }}')">Usar precio del menú</button>
                             </div>
+                        @endif
+                        @if ($lineDiscounts[$key] ?? null)
+                            <div class="arcana-caja__line-promo">Con promoción: −{{ $lineDiscounts[$key] }}</div>
                         @endif
                         @foreach (['qty', 'unit_price'] as $field)
                             @error("lines.{$loop->parent->index}.{$field}") <p class="arcana-caja__error">{{ $message }}</p> @enderror
@@ -102,6 +105,37 @@
                     <p class="arcana-caja__muted">Toca un producto del menú para agregarlo.</p>
                 @endforelse
 
+                <div class="arcana-caja__coupon">
+                    <label class="arcana-caja__coupon-field">
+                        <span>Cupón</span>
+                        <input type="text" wire:model.blur="coupon" placeholder="Código" maxlength="30" autocapitalize="characters" aria-label="Código de cupón" @disabled($promosOff)>
+                    </label>
+                    <label class="arcana-caja__toggle">
+                        <input type="checkbox" wire:model.live="promosOff">
+                        Sin promociones
+                    </label>
+                </div>
+                @if ($couponError)
+                    <p class="arcana-caja__error">{{ $couponError }}</p>
+                @else
+                    @error('coupon') <p class="arcana-caja__error">{{ $message }}</p> @enderror
+                @endif
+                @if ($promosToday)
+                    <p class="arcana-caja__muted arcana-caja__hint">Hoy aplica{{ count($promosToday) > 1 ? 'n' : '' }}: {{ implode(', ', $promosToday) }}.</p>
+                @endif
+
+                @if ($discounts)
+                    <div class="arcana-caja__sub">
+                        <span>Subtotal</span>
+                        <span>{{ $subtotal }}</span>
+                    </div>
+                    @foreach ($discounts as $discount)
+                        <div class="arcana-caja__sub arcana-caja__sub--promo">
+                            <span>{{ $discount['name'] }}</span>
+                            <span>−{{ $discount['amount'] }}</span>
+                        </div>
+                    @endforeach
+                @endif
                 <div class="arcana-caja__total">
                     <span>Total</span>
                     <strong>{{ $total }}</strong>
@@ -166,6 +200,13 @@
         .arcana-caja__edited button { text-decoration: underline; cursor: pointer; }
         .arcana-caja__total { display: flex; justify-content: space-between; align-items: baseline; padding-top: .9rem; font-size: 1.25rem; }
         .arcana-caja__hint { margin-top: .5rem; }
+        .arcana-caja__line-promo { margin-top: .35rem; font-size: .8rem; color: #166534; }
+        .arcana-caja__coupon { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; padding-top: .9rem; }
+        .arcana-caja__coupon-field { display: inline-flex; align-items: center; gap: .5rem; font-size: .875rem; }
+        .arcana-caja__coupon-field input { width: 9rem; padding: .35rem .5rem; border-radius: .4rem; border: 1px solid rgb(209 213 219); background: transparent; text-transform: uppercase; }
+        .arcana-caja__coupon-field input:disabled { opacity: .5; }
+        .arcana-caja__sub { display: flex; justify-content: space-between; gap: .75rem; padding-top: .5rem; font-size: .9rem; }
+        .arcana-caja__sub--promo { color: #166534; }
         .arcana-caja__error { color: #b91c1c; font-size: .875rem; margin: .35rem 0; }
         .arcana-caja__actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
         .arcana-caja__paste { margin-bottom: .75rem; padding: .7rem .85rem; border-radius: .6rem; border: 1px solid #fcd34d; background: #fffbeb; color: #78350f; font-size: .875rem; }
@@ -179,5 +220,7 @@
         .dark .arcana-caja__line { border-color: rgb(55 65 81); }
         .dark .arcana-caja__qty button, .dark .arcana-caja__price input { border-color: rgb(75 85 99); }
         .dark .arcana-caja__edited { color: #fbbf24; }
+        .dark .arcana-caja__line-promo, .dark .arcana-caja__sub--promo { color: #86efac; }
+        .dark .arcana-caja__coupon-field input { border-color: rgb(75 85 99); }
     </style>
 </x-filament-panels::page>

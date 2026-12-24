@@ -331,6 +331,10 @@
         .drawer__total { display: flex; justify-content: space-between; font-weight: 800; font-size: 1.15rem; margin: 1.2rem 0 .8rem; }
         .drawer .btn { width: 100%; justify-content: center; }
         .drawer__hint { font-size: .8rem; text-align: center; margin: .7rem 0 0; color: var(--cafe-claro); }
+        .drawer__promos { list-style: none; margin: 1rem 0 0; padding: 0; font-size: .95rem; }
+        .drawer__promos li { display: flex; justify-content: space-between; gap: .75rem; padding: .2rem 0; }
+        .drawer__promos li + li { color: var(--verde); font-weight: 700; }
+        .drawer__coupon-error { color: #A12C1F; font-size: .88rem; font-weight: 700; margin: .4rem 0 0; }
         .drawer__note { font-size: .85rem; text-align: center; margin: .6rem 0 0; color: var(--cafe-claro); }
         .drawer__error { background: #FBE3DF; color: #A12C1F; border-radius: 12px; padding: .7rem .9rem; font-weight: 700; font-size: .92rem; margin: 0 0 .8rem; }
         .drawer__or { display: flex; align-items: center; gap: .7rem; margin: 1.1rem 0 .8rem; color: var(--cafe-claro); font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
@@ -367,6 +371,7 @@
         .order-live { margin: .2rem 0 0 !important; }
         .order-lines { list-style: none; padding: 0 !important; margin: .6rem 0; }
         .order-lines li { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem 0; border-bottom: 1px dashed var(--crema-oscuro); }
+        .order-lines li.is-promo { color: var(--verde); }
         .order-total { display: flex; justify-content: space-between; font-size: 1.15rem; margin: .8rem 0 .4rem; }
         .order-push .btn { width: 100%; justify-content: center; margin-top: .4rem; }
         .order-push .card-link { margin-top: .6rem; }

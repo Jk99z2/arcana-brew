@@ -10,6 +10,7 @@ use App\Support\CafeSettings;
 use App\Support\OrderAlerts;
 use App\Support\OrderBook;
 use App\Support\OrderTotals;
+use App\Support\Promotions;
 use App\Support\WebPush;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -49,6 +50,7 @@ class OnlineOrderController extends Controller
             'name' => ['required', 'string', 'max:60'],
             'phone' => ['required', 'regex:/^[0-9]{10}$/'],
             'notes' => ['nullable', 'string', 'max:300'],
+            'coupon' => ['nullable', 'string', 'max:30'],
             'lines' => ['required', 'array', 'min:1', 'max:'.$limits['max_lines']],
             'lines.*.id' => ['required', 'integer'],
             'lines.*.qty' => ['required', 'integer', 'min:1', 'max:'.$limits['max_qty']],
@@ -67,23 +69,7 @@ class OnlineOrderController extends Controller
             throw ValidationException::withMessages(['phone' => 'Ya tienes '.$open.' pedidos en curso con este celular. Espera a recogerlos o escríbenos por WhatsApp.']);
         }
 
-        // Same presentación twice = one line; only what the page shows can be ordered
-        $qty = [];
-        foreach ($data['lines'] as $line) {
-            $qty[(int) $line['id']] = ($qty[(int) $line['id']] ?? 0) + (int) $line['qty'];
-        }
-        $variants = MenuItemVariant::with('menuItem')->whereIn('id', array_keys($qty))->get()->keyBy('id');
-        $lines = [];
-        foreach ($qty as $id => $count) {
-            $variant = $variants->get($id);
-            if (! $variant || ! $variant->available || ! $variant->menuItem?->available) {
-                throw ValidationException::withMessages(['lines' => ($variant?->menuItem?->name ?? 'Un producto').' ya no está disponible. Quítalo de tu pedido.']);
-            }
-            if ($count > $limits['max_qty']) {
-                throw ValidationException::withMessages(['lines' => 'Son hasta '.$limits['max_qty'].' de cada producto. Para más, escríbenos por WhatsApp.']);
-            }
-            $lines[] = ['variant_id' => $id, 'qty' => $count, 'unit_price' => $variant->price];
-        }
+        $lines = array_map(fn ($line) => array_intersect_key($line, array_flip(['variant_id', 'qty', 'unit_price'])), $this->menuLines($data['lines']));
 
         // A phone the staff already has in Clientes: the order goes on that customer (sellos, cuenta)
         $name = trim($data['name']);
@@ -99,6 +85,7 @@ class OnlineOrderController extends Controller
                 'customer_name' => $name,
                 'source' => 'web',
                 'notes' => $notes,
+                'coupon_code' => $data['coupon'] ?? null,
             ], $lines);
             $order->forceFill([
                 'public_token' => Str::random(40),
@@ -115,6 +102,74 @@ class OnlineOrderController extends Controller
             'url' => $order->trackingUrl(),
             'token' => $order->public_token,
         ], 201);
+    }
+
+    /**
+     * What the cart will cost with today's promociones and the cupón typed, before ordering.
+     * Same rules as the order itself (App\Support\Promotions); nothing is saved.
+     */
+    public function quote(Request $request, CafeSettings $settings): JsonResponse
+    {
+        if (! $request->isJson()) {
+            return response()->json(['message' => 'Envía el pedido desde la página.'], 415);
+        }
+        if (! $settings->all()['online_orders']) {
+            return response()->json(['message' => 'Por ahora no estamos recibiendo pedidos en línea.'], 403);
+        }
+        $limits = config('cafe.online');
+        $data = Validator::make($request->all(), [
+            'coupon' => ['nullable', 'string', 'max:30'],
+            'lines' => ['required', 'array', 'min:1', 'max:'.$limits['max_lines']],
+            'lines.*.id' => ['required', 'integer'],
+            'lines.*.qty' => ['required', 'integer', 'min:1', 'max:'.$limits['max_qty']],
+        ])->validate();
+
+        $result = Promotions::calculate(
+            array_map(fn ($line) => $line + ['key' => $line['variant_id']], $this->menuLines($data['lines'])),
+            $data['coupon'] ?? null,
+            now(),
+            'online',
+        );
+
+        return response()->json([
+            'subtotal' => OrderTotals::format(OrderTotals::money($result['subtotal'])),
+            'discount' => $result['discount'],
+            'discounts' => array_map(fn ($a) => [
+                'name' => $a['promotion']->name,
+                'amount' => '−'.OrderTotals::format(OrderTotals::money($a['cents'])),
+            ], $result['applied']),
+            'total' => OrderTotals::format(OrderTotals::money(max(0, $result['subtotal'] - $result['discount']))),
+            'coupon_error' => $result['coupon_error'],
+        ], 200, ['Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * The cart's lines priced from the menu. Same presentación twice = one line; only what the
+     * page shows can be ordered.
+     *
+     * @return list<array{variant_id: int, menu_item_id: int, qty: int, unit_price: string}>
+     */
+    private function menuLines(array $cartLines): array
+    {
+        $limits = config('cafe.online');
+        $qty = [];
+        foreach ($cartLines as $line) {
+            $qty[(int) $line['id']] = ($qty[(int) $line['id']] ?? 0) + (int) $line['qty'];
+        }
+        $variants = MenuItemVariant::with('menuItem')->whereIn('id', array_keys($qty))->get()->keyBy('id');
+        $lines = [];
+        foreach ($qty as $id => $count) {
+            $variant = $variants->get($id);
+            if (! $variant || ! $variant->available || ! $variant->menuItem?->available) {
+                throw ValidationException::withMessages(['lines' => ($variant?->menuItem?->name ?? 'Un producto').' ya no está disponible. Quítalo de tu pedido.']);
+            }
+            if ($count > $limits['max_qty']) {
+                throw ValidationException::withMessages(['lines' => 'Son hasta '.$limits['max_qty'].' de cada producto. Para más, escríbenos por WhatsApp.']);
+            }
+            $lines[] = ['variant_id' => $id, 'menu_item_id' => $variant->menu_item_id, 'qty' => $count, 'unit_price' => $variant->price];
+        }
+
+        return $lines;
     }
 
     public function show(string $token, CafeSettings $settings): View
@@ -153,7 +208,7 @@ class OnlineOrderController extends Controller
             return response()->json(['message' => $e->getMessage()], 409);
         }
 
-        return response()->json($this->state($order->fresh('items')));
+        return response()->json($this->state($order->fresh(['items', 'promotions'])));
     }
 
     /** The customer said yes to avisos on this order's page */
@@ -201,7 +256,7 @@ class OnlineOrderController extends Controller
 
     private function find(string $token): Order
     {
-        return Order::with('items')->where('public_token', $token)->firstOrFail();
+        return Order::with(['items', 'promotions'])->where('public_token', $token)->firstOrFail();
     }
 
     /** Everything the order's page shows, also as JSON for its updates */
@@ -220,7 +275,11 @@ class OnlineOrderController extends Controller
                 'qty' => $item->qty,
                 'name' => $item->name,
                 'label' => $item->presentationLabel(),
-                'total' => OrderTotals::format($item->line_total),
+                'total' => OrderTotals::format($item->gross()),
+            ])->values()->all(),
+            'discounts' => $order->promotions->map(fn ($promo) => [
+                'name' => $promo->name,
+                'amount' => '−'.OrderTotals::format($promo->amount),
             ])->values()->all(),
             'total' => OrderTotals::format($order->total),
             'paid' => $order->paymentStatus() === 'pagado',

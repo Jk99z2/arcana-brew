@@ -29,6 +29,8 @@ class EditOrder extends RegisterOrder
         }
 
         $this->form->fill($this->record->only(['customer_id', 'customer_name', 'source', 'notes']));
+        $this->coupon = (string) $this->record->coupon_code;
+        $this->promosOff = (bool) $this->record->promos_off;
 
         foreach ($this->record->items as $item) {
             $this->lines['i'.$item->id] = [

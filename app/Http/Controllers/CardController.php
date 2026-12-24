@@ -3,10 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\Promotion;
+use App\Models\PushSubscription;
 use App\Support\CafeSettings;
 use App\Support\Loyalty;
+use App\Support\PromoAlerts;
 use App\Support\QrImage;
+use App\Support\WebPush;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -20,6 +25,12 @@ use Illuminate\Validation\ValidationException;
  * sign up or log in when there's no session, «Mi tarjeta» when there is. Phone + 6-digit NIP
  * on the «customer» guard; the session cookie only lives under /tarjeta (CardSession).
  * Sellos and cupones are given by the staff in the admin, never from here.
+ *
+ * «Mi tarjeta» is the customer's account (1.21.0): sellos and cupones, their purchases and
+ * what they owe, the promotions marked for them, and promo avisos on their phone. Socios
+ * (customers with «Puede pedir en línea», Customer::isPartner()) also order from here: the
+ * button opens their own link (/pedir/{key}), which keeps working on its own as a shortcut.
+ * That link never signs anyone in: seeing the account always takes the phone and the NIP.
  */
 class CardController extends Controller
 {
@@ -35,14 +46,74 @@ class CardController extends Controller
             ]);
         }
 
+        $orders = $customer->orders()
+            ->with('items')
+            ->withCount(['stamps as stamps_count' => fn ($q) => $q->whereNull('voided_at')])
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->simplePaginate(10)
+            ->withPath(route('card'))
+            ->fragment('compras');
+
         return view('tarjeta.show', [
             'cafe' => $cafe,
             'customer' => $customer,
+            'partner' => $customer->isPartner(),
             'progress' => Loyalty::progress($customer),
             'coupons' => $customer->rewards()->available()->orderByRaw('expires_at is null')->orderBy('expires_at')->get(),
             'qr' => QrImage::svg($customer->qr_token),
             'mode' => Loyalty::mode(),
+            'orders' => $orders,
+            'purchases' => $customer->orders()->sold()->count(),
+            'openOrders' => $customer->orders()->open()->whereNotNull('public_token')->orderBy('created_at')->get(),
+            'promos' => Promotion::shownTo($customer),
+            'pushKey' => WebPush::publicKey(),
+            'alertPhones' => $customer->pushSubscriptions()->pluck('endpoint_hash')->all(),
         ]);
+    }
+
+    /** Promo avisos on this phone («Mi tarjeta» › Avisos), asked by a tap on the page */
+    public function alertsOn(Request $request): JsonResponse
+    {
+        $customer = $this->customer();
+        if (! $customer) {
+            return response()->json(['message' => 'Tu sesión terminó. Vuelve a entrar con tu NIP.'], 401);
+        }
+        if (! $request->isJson() || ! WebPush::configured()) {
+            return response()->json(['message' => 'Los avisos no están disponibles.'], 422);
+        }
+        $subscription = PushSubscription::fromBrowser((array) $request->input('subscription'), OnlineOrderController::device($request));
+        if (! $subscription) {
+            return response()->json(['message' => 'Tu navegador no nos dio permiso para avisarte.'], 422);
+        }
+        $known = $customer->pushSubscriptions()->whereKey($subscription->id)->exists();
+        if (! $known && $customer->pushSubscriptions()->count() >= PromoAlerts::MAX_PHONES) {
+            return response()->json(['message' => 'Ya tienes avisos en '.PromoAlerts::MAX_PHONES.' teléfonos. Quítalos en alguno para activarlos aquí.'], 422);
+        }
+        if (! $known) {
+            $customer->pushSubscriptions()->attach($subscription->id, ['created_at' => now()]);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function alertsOff(Request $request): JsonResponse
+    {
+        $customer = $this->customer();
+        if (! $customer) {
+            return response()->json(['message' => 'Tu sesión terminó. Vuelve a entrar con tu NIP.'], 401);
+        }
+        $subscription = PushSubscription::where('endpoint_hash', PushSubscription::hashOf((string) $request->input('endpoint')))->first();
+        if ($subscription) {
+            $customer->pushSubscriptions()->detach($subscription->id);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** «Mi tarjeta» added to the home screen opens at /tarjeta (iPhone avisos need that) */
+    public function manifest(SeoController $seo, CafeSettings $settings): JsonResponse
+    {
+        return $seo->manifest($settings, route('card', [], false));
     }
 
     public function register(Request $request): RedirectResponse

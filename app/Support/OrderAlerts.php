@@ -105,14 +105,15 @@ class OrderAlerts
 
     /**
      * Daily clean-up: orders closed for 2 days stop being followed, and a customer's phone that
-     * follows nothing any more is forgotten. Staff phones stay until they turn avisos off.
+     * follows nothing any more is forgotten. Staff phones, and phones with promo avisos on
+     * («Mi tarjeta»), stay until they turn avisos off.
      */
     public static function prune(): int
     {
         $closed = Order::whereNotIn('status', Order::OPEN)->where('updated_at', '<', now()->subDays(2))->select('id');
         DB::table('order_push_subscription')->whereIn('order_id', $closed)->delete();
 
-        return PushSubscription::whereNull('user_id')->whereDoesntHave('orders')
+        return PushSubscription::whereNull('user_id')->whereDoesntHave('orders')->whereDoesntHave('customers')
             ->where('updated_at', '<', now()->subDay())->delete();
     }
 }

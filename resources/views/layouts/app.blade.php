@@ -284,6 +284,35 @@
         .card-details summary { cursor: pointer; font-weight: 700; color: var(--verde); }
         .card-foot { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.4rem; }
         .card-link { border: 0; background: none; color: var(--verde); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; padding: 0; }
+        /* «Mi tarjeta» as the customer's account (sections, compras, promociones) */
+        .card-badge { display: inline-block; background: var(--verde); color: var(--crema-claro); border-radius: 999px; padding: .15rem .7rem; font-size: .8rem; font-weight: 800; vertical-align: middle; margin-left: .3rem; }
+        .card-nav { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .3rem; margin: 0 0 1.1rem; scrollbar-width: none; }
+        .card-nav a { flex: none; background: var(--crema); color: var(--cafe) !important; text-decoration: none; border-radius: 999px; padding: .45rem .95rem; font-weight: 800; font-size: .9rem; }
+        .card-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .6rem; margin-bottom: 1.1rem; }
+        .card-summary div { background: var(--crema-claro); border: 2px solid var(--crema); border-radius: 16px; padding: .8rem .9rem; display: grid; gap: .1rem; }
+        .card-summary strong { font-size: 1.6rem; color: var(--verde); line-height: 1.1; }
+        .card-summary span { font-size: .85rem; color: var(--cafe-claro); font-weight: 700; }
+        .card-summary .is-owing strong, .card-owe { color: #A12C1F; }
+        .card-owe { font-weight: 800; }
+        .card-page section[id] { scroll-margin-top: 1rem; }
+        .card-wide { width: 100%; justify-content: center; }
+        .card-open { display: flex; justify-content: space-between; gap: 1rem; background: var(--crema-claro); border-radius: 12px; padding: .8rem 1rem; margin-bottom: .5rem; color: var(--cafe) !important; text-decoration: none; }
+        .card-open span:last-child { font-weight: 800; color: var(--verde); }
+        .card-promo { background: var(--crema-claro); border-radius: 14px; padding: .9rem 1rem; margin-bottom: .7rem; }
+        .card-promo p { margin: .3rem 0 0; }
+        .card-promo__head { display: flex; justify-content: space-between; align-items: flex-start; gap: .6rem; }
+        .card-promo__when { font-size: .9rem !important; color: var(--cafe-claro); }
+        .card-promo__code { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin-top: .6rem; border-top: 1px dashed var(--crema-oscuro); padding-top: .6rem; }
+        .card-promo__code strong { letter-spacing: .06em; }
+        .card-promo__code a { font-weight: 700; }
+        .card-tag { flex: none; background: var(--verde); color: var(--crema-claro); border-radius: 999px; padding: .1rem .6rem; font-size: .78rem; font-weight: 800; }
+        .card-tag--soft { background: var(--crema); color: var(--cafe); }
+        .card-order { border-bottom: 1px dashed var(--crema-oscuro); padding: .7rem 0; }
+        .card-order p { margin: .2rem 0 0; }
+        .card-order.is-cancelled { opacity: .6; }
+        .card-order__head { display: flex; justify-content: space-between; gap: 1rem; font-weight: 700; }
+        .card-order__meta { font-size: .88rem !important; color: var(--cafe-claro); }
+        .card-pages { display: flex; justify-content: space-between; gap: 1rem; margin-top: .9rem; font-weight: 700; }
         .address__map:hover { color: var(--verde); }
         .hours { display: block; margin-top: .4rem; line-height: 1.4; }
 
@@ -347,6 +376,7 @@
             background: var(--crema); color: var(--cafe); border-bottom: 1px solid var(--crema-oscuro);
             padding: .75rem 4%; font-weight: 700; font-size: .95rem; text-align: center;
         }
+        .partner-strip a { color: var(--verde); white-space: nowrap; text-underline-offset: 3px; }
 
         /* Pedido en curso (menu page) and the order's live page (/pedido/...) */
         .order-banner {

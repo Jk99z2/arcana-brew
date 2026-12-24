@@ -104,7 +104,8 @@ class CustomerResource extends Resource
         return $schema->components([
             ...CustomerFields::make(withActive: true),
             Section::make('Pedidos en línea')
-                ->description('Solo los clientes con esta casilla pueden pedir desde la página, con su propia liga. En la página pública el carrito solo ofrece WhatsApp.')
+                ->description('Solo los clientes con esta casilla pueden pedir desde la página, con su propia liga. En la página pública el carrito solo ofrece WhatsApp. '
+                    .'Esta casilla también los hace socios: si tienen tarjeta, en «Mi tarjeta» piden desde ahí y ven las promociones marcadas «Solo socios».')
                 ->schema([
                     Toggle::make('online_ordering')
                         ->label('Puede pedir en línea')

@@ -28,6 +28,8 @@
 @if ($partner)
     <div class="partner-strip" role="note">
         <span>Hola, {{ \Illuminate\Support\Str::before($partner->name, ' ') }}. Desde aquí haces tu pedido y lo pagas al recogerlo. Agrega esta página a tu pantalla de inicio para pedir en un toque.</span>
+        {{-- «Mi tarjeta» needs their celular + NIP: this link never signs anyone in --}}
+        <a href="{{ route('card') }}">Mis compras y promociones</a>
     </div>
 @endif
 
@@ -396,6 +398,12 @@
         } catch (e) { /* offline: the menu total stays */ }
     }
     couponInput?.addEventListener('change', () => { if (placeBtn) scheduleQuote(); });
+
+    // «Usar en mi pedido» from Mi tarjeta: /pedir/{liga}?cupon=CODIGO fills the cupón in
+    if (couponInput) {
+        const fromCard = new URLSearchParams(location.search).get('cupon');
+        if (fromCard && /^[A-Za-z0-9_-]{1,30}$/.test(fromCard)) couponInput.value = fromCard.toUpperCase();
+    }
 
     // Wire up each presentación (botella, vaso...) of the menu cards
     document.querySelectorAll('.menu-card:not(.is-soldout) .variant').forEach(row => {

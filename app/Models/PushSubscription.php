@@ -9,7 +9,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 /**
  * A phone or browser that allowed avisos (Web Push, App\Support\WebPush). The same browser
  * has one endpoint for the whole site: a staff member's phone (user_id) gets «Pedido nuevo»,
- * and a customer's phone gets the changes of the orders it follows. Deleted when the push
+ * a customer's phone gets the changes of the orders it follows, and promo avisos when the
+ * customer turned them on in «Mi tarjeta». Deleted when the push
  * service says it's gone (the phone turned the avisos off), or when nothing uses it any more.
  */
 class PushSubscription extends Model
@@ -31,6 +32,12 @@ class PushSubscription extends Model
     public function orders(): BelongsToMany
     {
         return $this->belongsToMany(Order::class);
+    }
+
+    /** Customers who turned on promo avisos on this phone («Mi tarjeta») */
+    public function customers(): BelongsToMany
+    {
+        return $this->belongsToMany(Customer::class);
     }
 
     /**

@@ -38,6 +38,8 @@ Route::withoutMiddleware([
     // The site as an app: service worker (avisos) and the install guide
     Route::get('/sw.js', [PwaController::class, 'worker'])->name('pwa.worker');
     Route::get('/instalar', [PwaController::class, 'install'])->name('install');
+    // «Mi tarjeta» on the home screen opens at /tarjeta (no cookie needed for the manifest)
+    Route::get('/tarjeta/app.webmanifest', [CardController::class, 'manifest'])->name('card.manifest');
 
     // Pedidos en línea: no session either. Only customers switched on in Clientes order, from
     // their own link (/pedir/{key}); the public menu offers WhatsApp only. The secret address
@@ -60,11 +62,15 @@ Route::withoutMiddleware([
 
 // Tarjeta de lealtad: the one public area with a session (sign-up and login forms, CSRF).
 // Its cookie lives only under /tarjeta (App\Http\Middleware\CardSession).
-// /tarjeta is the address on the counter QR: sign up or log in, then «Mi tarjeta».
+// /tarjeta is the address on the counter QR: sign up or log in, then «Mi tarjeta» (the
+// customer's account: sellos, compras, promociones, avisos, and ordering for socios).
 Route::middleware(NoIndex::class)->prefix('tarjeta')->group(function () {
     Route::get('/', [CardController::class, 'show'])->name('card');
     Route::post('/registro', [CardController::class, 'register'])->middleware('throttle:tarjeta-registro')->name('card.register');
     Route::post('/entrar', [CardController::class, 'login'])->middleware('throttle:tarjeta-entrar')->name('card.login');
     Route::post('/salir', [CardController::class, 'logout'])->name('card.logout');
     Route::get('/qr.png', [CardController::class, 'qr'])->name('card.qr');
+    // Avisos de promociones on this phone (JSON from «Mi tarjeta», with the CSRF token)
+    Route::post('/avisos', [CardController::class, 'alertsOn'])->middleware('throttle:pedido-avisos')->name('card.alerts');
+    Route::post('/avisos/quitar', [CardController::class, 'alertsOff'])->middleware('throttle:pedido-avisos')->name('card.alerts.off');
 });

@@ -147,7 +147,10 @@ class CustomerAccountTest extends TestCase
         $this->assertSame([$socios->id, $everyone->id], Promotion::shownTo($ana)->pluck('id')->intersect([$socios->id, $everyone->id])->values()->all());
 
         // Ordering paused in Sitio → Ventas: the button goes, the promotions stay
+        // Saved by staff (the Historial records who): on MySQL the revision needs a real user
+        $this->actingAs($this->admin);
         app(CafeSettings::class)->save(['online_orders' => false]);
+        $this->actingAs($ana, 'customer');
         $this->get('/tarjeta')->assertOk()->assertDontSee('Hacer un pedido')->assertSee('Por ahora no estamos recibiendo pedidos en línea');
     }
 

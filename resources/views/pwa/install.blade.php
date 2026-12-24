@@ -49,7 +49,7 @@
 
         <section class="card-box" aria-labelledby="equipo">
             <h2 id="equipo">Para el equipo de {{ $cafe['name'] }}</h2>
-            <p>Abre <strong>/admin</strong> en el navegador, entra con tu usuario y agrégalo a la pantalla de inicio con los mismos pasos: queda un ícono de {{ $cafe['name'] }} que abre directo el panel. Toca la campana de arriba y luego «Permitir»: te llega un aviso con cada pedido nuevo. En iPhone hazlo desde ese ícono.</p>
+            <p>Instala la app del panel: abre <strong>/admin</strong> en el navegador, entra con tu usuario y agrégalo a la pantalla de inicio con los mismos pasos: queda un ícono de {{ $cafe['name'] }} que abre directo el panel. Toca la campana de arriba y luego «Permitir»: te llega un aviso con cada pedido nuevo. En iPhone hazlo desde ese ícono.</p>
         </section>
 
         <p><a href="{{ route('home') }}#menu" class="btn">Ver el menú</a></p>

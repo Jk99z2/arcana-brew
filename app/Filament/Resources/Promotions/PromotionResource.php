@@ -9,6 +9,8 @@ use App\Models\Promotion;
 use App\Support\OrderTotals;
 use BackedEnum;
 use Closure;
+use App\Support\PromoAlerts;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\CheckboxList;
@@ -27,7 +29,9 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
+use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\Builder;
+use LogicException;
 
 /**
  * Promociones: discounts, 2x1, special prices and cupones, with the days, dates and hours they
@@ -190,6 +194,17 @@ class PromotionResource extends Resource
                     ->helperText('Apágala para pausarla sin borrarla.')
                     ->default(true),
             ]),
+
+            Section::make('Para tus clientes')
+                ->description('Los clientes con tarjeta ven sus promociones en «Mi tarjeta». Desde la lista puedes mandarles un aviso al celular con «Avisar a clientes»; nunca sale solo.')
+                ->schema([
+                    Select::make('audience')
+                        ->label('Quién la ve en «Mi tarjeta»')
+                        ->options(Promotion::AUDIENCES)
+                        ->placeholder('Nadie (no se muestra)')
+                        ->default('partners')
+                        ->helperText('Si tiene cupón, ellos ven el código. Esto no limita quién puede usarla: el cupón funciona para quien lo escriba.'),
+                ]),
         ]);
     }
 
@@ -214,6 +229,17 @@ class PromotionResource extends Resource
                     ->label('Cuándo')
                     ->state(fn (Promotion $record) => $record->whenLabel())
                     ->wrap(),
+                TextColumn::make('audience')
+                    ->label('La ven')
+                    ->formatStateUsing(fn (?string $state) => match ($state) {
+                        'card' => 'Con tarjeta',
+                        'partners' => 'Socios',
+                        default => 'Nadie',
+                    })
+                    ->placeholder('Nadie')
+                    ->description(fn (Promotion $record) => $record->announced_at
+                        ? 'Aviso: '.$record->announced_at->locale('es')->isoFormat('D MMM, h:mm a')
+                        : null),
                 TextColumn::make('code')
                     ->label('Cupón')
                     ->badge()
@@ -234,9 +260,57 @@ class PromotionResource extends Resource
                 ToggleColumn::make('active')->label('Encendida'),
             ])
             ->recordActions([
+                self::announceAction(),
                 EditAction::make(),
                 DeleteAction::make()->modalDescription('Los pedidos que ya la usaron conservan su descuento y su nombre.'),
             ]);
+    }
+
+    /**
+     * «Avisar a clientes»: one aviso to the phones of the customers who see this promotion and
+     * turned promo avisos on in «Mi tarjeta» (App\Support\PromoAlerts). Asks first, with how
+     * many phones it reaches and the text they'll read.
+     */
+    public static function announceAction(): Action
+    {
+        return Action::make('announce')
+            ->label('Avisar a clientes')
+            ->icon(Heroicon::OutlinedBellAlert)
+            ->color('success')
+            ->visible(fn (Promotion $record) => $record->audience !== null && in_array($record->status(), ['now', 'today', 'scheduled'], true))
+            ->disabled(fn (Promotion $record) => PromoAlerts::blocker($record) !== null)
+            ->tooltip(fn (Promotion $record) => PromoAlerts::blocker($record))
+            ->requiresConfirmation()
+            ->modalHeading(fn (Promotion $record) => 'Avisar de «'.$record->name.'»')
+            ->modalDescription(function (Promotion $record) {
+                $customers = PromoAlerts::customers($record)->count();
+                $phones = PromoAlerts::phones($record)->count();
+                $message = PromoAlerts::message($record);
+                $partners = $record->audience === 'partners';
+                $noun = $partners ? ($customers === 1 ? 'socio' : 'socios') : ($customers === 1 ? 'cliente con tarjeta' : 'clientes con tarjeta');
+                $reach = $customers === 0
+                    ? 'Todavía ningún '.($partners ? 'socio' : 'cliente').' activó los avisos de promociones en «Mi tarjeta», así que no le llega a nadie.'
+                    : 'Le llega a '.$customers.' '.$noun.' ('.$phones.' '.($phones === 1 ? 'teléfono' : 'teléfonos').') que activaron los avisos.';
+                $last = $record->announced_at ? ' Último aviso: '.$record->announced_at->locale('es')->isoFormat('D [de] MMMM, h:mm a').'.' : '';
+
+                return $reach.$last.' Verán: «'.$message['title'].'» '.$message['body'];
+            })
+            ->modalSubmitActionLabel('Mandar aviso')
+            ->action(function (Promotion $record) {
+                try {
+                    $sent = PromoAlerts::announce($record);
+                } catch (LogicException $e) {
+                    Notification::make()->danger()->title('No se mandó el aviso')->body($e->getMessage())->send();
+
+                    return;
+                }
+                Notification::make()->success()
+                    ->title($sent['phones'] === 0 ? 'Nadie tiene los avisos activados todavía' : 'Aviso enviado')
+                    ->body($sent['phones'] === 0
+                        ? 'Cuando tus clientes activen los avisos en «Mi tarjeta», podrás avisarles.'
+                        : 'A '.$sent['customers'].' '.($sent['customers'] === 1 ? 'cliente' : 'clientes').' en '.$sent['phones'].' '.($sent['phones'] === 1 ? 'teléfono' : 'teléfonos').'.')
+                    ->send();
+            });
     }
 
     public static function getPages(): array

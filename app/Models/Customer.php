@@ -8,6 +8,7 @@ use Illuminate\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
@@ -21,6 +22,7 @@ use Illuminate\Support\Str;
  *
  * Pedidos en línea: only customers the staff switch on (online_ordering) can order from the
  * page, from their own link /pedir/{order_key} (App\Http\Controllers\OnlineOrderController).
+ * That switch is also the «socio» privilege in «Mi tarjeta» (isPartner()).
  */
 class Customer extends Model implements AuthenticatableContract
 {
@@ -84,6 +86,12 @@ class Customer extends Model implements AuthenticatableContract
         return $this->hasMany(LoyaltyLog::class);
     }
 
+    /** Phones where they turned on promo avisos in «Mi tarjeta» (App\Support\PromoAlerts) */
+    public function pushSubscriptions(): BelongsToMany
+    {
+        return $this->belongsToMany(PushSubscription::class)->withPivot('created_at');
+    }
+
     /** Signed up at /tarjeta (and their NIP wasn't erased) */
     public function scopeWithCard(Builder $query): void
     {
@@ -109,6 +117,15 @@ class Customer extends Model implements AuthenticatableContract
     public function canOrderOnline(): bool
     {
         return $this->online_ordering && $this->active !== false && filled($this->order_key);
+    }
+
+    /**
+     * Privilegio de socio: a work partner switched on in Clientes («Puede pedir en línea»).
+     * In «Mi tarjeta» a socio also orders and sees the promotions marked for socios.
+     */
+    public function isPartner(): bool
+    {
+        return $this->canOrderOnline();
     }
 
     public function scopeOrderingOnline(Builder $query): void

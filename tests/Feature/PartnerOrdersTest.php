@@ -234,7 +234,8 @@ class PartnerOrdersTest extends TestCase
 
     public function test_update_counts_earlier_online_orders_as_seen_and_switches_nobody_on(): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        // Only this migration (later ones don't touch these columns)
+        $this->artisan('migrate:rollback', ['--path' => 'database/migrations/2026_12_24_100000_add_partner_ordering_and_order_seen.php'])->assertSuccessful();
         $customer = DB::table('customers')->insertGetId(['name' => 'Ana López', 'phone' => '3141234567', 'qr_token' => str_repeat('q', 64), 'created_at' => now(), 'updated_at' => now()]);
         foreach (['web' => 'A-1223-WEB', 'panel' => 'A-1223-PNL'] as $source => $code) {
             DB::table('orders')->insert(['code' => $code, 'customer_id' => $customer, 'source' => $source, 'status' => 'nuevo', 'total' => 30, 'paid' => 0, 'created_at' => '2026-12-23 10:00:00', 'updated_at' => '2026-12-23 10:00:00']);

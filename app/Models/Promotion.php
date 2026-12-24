@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * Promoción: a discount the staff set up in the admin (Promociones). Without a code it applies
@@ -30,6 +31,22 @@ class Promotion extends Model
         'online' => 'Solo en pedidos en línea',
     ];
 
+    /**
+     * Who sees it in «Mi tarjeta» and can get its aviso (null: nobody, only the staff know it).
+     * It doesn't change who can use it: a cupón works for whoever types the code.
+     */
+    public const AUDIENCES = [
+        'card' => 'Todos los clientes con tarjeta',
+        'partners' => 'Solo socios (con «Puede pedir en línea»)',
+    ];
+
+    /** Shown to customers next to each promotion in «Mi tarjeta» */
+    public const CUSTOMER_CHANNELS = [
+        'all' => 'En el mostrador y en tus pedidos en línea',
+        'panel' => 'Solo en el mostrador',
+        'online' => 'Solo en pedidos en línea',
+    ];
+
     /** ISO weekday (1 = lunes) → name */
     public const DAYS = [1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves', 5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo'];
 
@@ -46,7 +63,7 @@ class Promotion extends Model
 
     protected $fillable = [
         'name', 'type', 'value', 'buy_qty', 'pay_qty', 'all_items', 'code', 'days', 'starts_on', 'ends_on',
-        'time_from', 'time_until', 'min_total', 'max_uses', 'channel', 'active',
+        'time_from', 'time_until', 'min_total', 'max_uses', 'channel', 'audience', 'active',
     ];
 
     protected $attributes = ['all_items' => true, 'channel' => 'all', 'active' => true];
@@ -64,6 +81,7 @@ class Promotion extends Model
             'days' => 'array',
             'starts_on' => 'date',
             'ends_on' => 'date',
+            'announced_at' => 'datetime',
         ];
     }
 
@@ -167,6 +185,32 @@ class Promotion extends Model
             $this->onDateOf($at) => 'today',
             default => 'scheduled',
         };
+    }
+
+    /**
+     * Shown in $customer's «Mi tarjeta»: marked for them (socios see both kinds) and not
+     * finished: off, ended and used-up promotions are left out.
+     */
+    public function isShownTo(Customer $customer): bool
+    {
+        return $this->audience !== null
+            && ($this->audience === 'card' || $customer->isPartner())
+            && in_array($this->status(), ['now', 'today', 'scheduled'], true);
+    }
+
+    /** The promotions $customer sees in «Mi tarjeta», those that apply now first */
+    public static function shownTo(Customer $customer): Collection
+    {
+        $order = ['now' => 0, 'today' => 1, 'scheduled' => 2];
+
+        return self::with('menuItems')
+            ->where('active', true)
+            ->whereIn('audience', $customer->isPartner() ? ['card', 'partners'] : ['card'])
+            ->orderBy('created_at', 'desc')
+            ->get()
+            ->filter(fn (self $promo) => $promo->isShownTo($customer))
+            ->sortBy(fn (self $promo) => $order[$promo->status()] ?? 9)
+            ->values();
     }
 
     /** "2x1", "10% de descuento", "$20 de descuento", "Precio especial $30" */

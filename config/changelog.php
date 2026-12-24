@@ -5,6 +5,19 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.21.0',
+        'date'    => '2026-12-24',
+        'title'   => 'Mi tarjeta: la cuenta de tus clientes',
+        'items'   => [
+            'Mi tarjeta ahora es la cuenta del cliente: entra con su celular y su NIP y ve cuántas compras le faltan para su café gratis, cuántas lleva y cuánto debe, si debe algo.',
+            'Nueva sección Mis compras: sus pedidos con fecha, productos, total, estado, si ya está pagado y el sello que le dio.',
+            'Privilegio de socio: quien tiene «Puede pedir en línea» en Clientes ve la etiqueta Socio, el botón «Hacer un pedido», sus pedidos en curso y las promociones solo para socios.',
+            'Promociones → «Quién la ve en Mi tarjeta»: solo socios, todos los clientes con tarjeta o nadie. Si es cupón, ven el código y el socio lo usa en su pedido con un toque. Las promociones que ya tenías quedan ocultas hasta que lo cambies.',
+            'Avisos de promociones: el cliente los activa en Mi tarjeta, y tú se los mandas desde la lista de Promociones con «Avisar a clientes». Antes de mandarlo ves a cuántos les llega. Nunca sale solo.',
+            'La liga para pedir sigue igual y ahora lleva a «Mis compras y promociones». Para ver su cuenta, el cliente siempre entra con su NIP.',
+        ],
+    ],
+    [
         'version' => '1.20.0',
         'date'    => '2026-12-24',
         'title'   => 'Promociones y cupones',

@@ -129,6 +129,43 @@ class SeoTest extends TestCase
             ]);
     }
 
+    public function test_admin_has_the_home_screen_icon_and_its_own_manifest(): void
+    {
+        // iPhone draws the first letter of the title (T for Tablero) when apple-touch-icon is missing
+        $head = fn (TestResponse $response) => $response->assertOk()
+            ->assertSee('<link rel="icon" href="'.asset('img/icons/icon-32.png').'" sizes="32x32" type="image/png">', false)
+            ->assertSee('<link rel="apple-touch-icon" href="'.asset('img/icons/apple-touch-icon.png').'">', false)
+            ->assertSee('<link rel="manifest" href="'.url('/admin/app.webmanifest').'">', false)
+            ->assertSee('<meta name="apple-mobile-web-app-title" content="Arcana Brew">', false);
+
+        $head($this->get('/admin/login'));
+        $this->actingAs(User::factory()->create());
+        $head($this->get('/admin'));
+        $head($this->get('/admin/sitio'));
+
+        $this->get('/admin/app.webmanifest')->assertOk()
+            ->assertHeader('Content-Type', 'application/manifest+json')
+            ->assertJson([
+                'name'       => 'Arcana Brew · Admin',
+                'short_name' => 'Arcana Brew',
+                'id'         => '/admin',
+                'start_url'  => '/admin',
+                'display'    => 'standalone',
+                'icons'      => [
+                    ['src' => asset('img/icons/icon-192.png'), 'sizes' => '192x192', 'type' => 'image/png'],
+                    ['src' => asset('img/icons/icon-512.png'), 'sizes' => '512x512', 'type' => 'image/png'],
+                ],
+            ]);
+    }
+
+    public function test_uploaded_favicon_is_the_admin_home_screen_icon_too(): void
+    {
+        (new CafeSettings)->save(['favicon' => 'cafe/icono.png']);
+
+        $this->get('/admin/login')
+            ->assertSee('<link rel="apple-touch-icon" href="'.asset('storage/cafe/icono-180.png').'">', false);
+    }
+
     // --- Home page head ---------------------------------------------------------------------
 
     public function test_home_head_has_canonical_language_icons_and_self_hosted_fonts(): void
@@ -271,7 +308,7 @@ class SeoTest extends TestCase
 
     public function test_public_pages_set_no_cookies(): void
     {
-        foreach (['/', '/aviso-de-privacidad', '/terminos', '/robots.txt', '/sitemap_index.xml', '/sitemap.xml', '/llms.txt', '/site.webmanifest'] as $url) {
+        foreach (['/', '/aviso-de-privacidad', '/terminos', '/robots.txt', '/sitemap_index.xml', '/sitemap.xml', '/llms.txt', '/site.webmanifest', '/admin/app.webmanifest'] as $url) {
             $response = $this->get($url)->assertOk();
             $this->assertSame([], $response->headers->getCookies(), "{$url} sets no cookies");
         }

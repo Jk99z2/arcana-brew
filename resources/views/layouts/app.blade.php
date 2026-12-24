@@ -27,6 +27,8 @@
     <link rel="icon" href="{{ asset($cafe['icons']['96']) }}" sizes="96x96" type="image/png">
     <link rel="apple-touch-icon" href="{{ asset($cafe['icons']['180']) }}">
     <link rel="manifest" href="@yield('manifest', url('/site.webmanifest'))">
+    {{-- Name under the icon on iPhone (otherwise the page title) --}}
+    <meta name="apple-mobile-web-app-title" content="{{ $cafe['name'] }}">
 
     {{-- Self-hosted fonts (public/assets/fonts, OFL): no third-party requests, no render-blocking CSS --}}
     <link rel="preload" href="{{ asset('assets/fonts/titan-one-v17-latin.woff2') }}" as="font" type="font/woff2" crossorigin>

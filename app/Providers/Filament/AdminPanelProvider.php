@@ -56,6 +56,11 @@ class AdminPanelProvider extends PanelProvider
                 Route::post('avisos/quitar', [AdminPushController::class, 'unsubscribe'])->name('push.unsubscribe');
                 Route::post('avisos/estado', [AdminPushController::class, 'status'])->name('push.status');
             })
+            // Favicon, home-screen icon and manifest: without them iPhone draws the first letter
+            // of the page title (T for Tablero) when the admin is added to the home screen
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('filament.head-icons', [
+                'cafe' => app(CafeSettings::class)->all(),
+            ]))
             // The bell next to the user menu, and the service worker it needs
             ->renderHook(PanelsRenderHook::USER_MENU_BEFORE, fn () => view('filament.push-bell', [
                 'publicKey' => WebPush::publicKey(),

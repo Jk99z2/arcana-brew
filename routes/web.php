@@ -40,6 +40,8 @@ Route::withoutMiddleware([
     Route::get('/instalar', [PwaController::class, 'install'])->name('install');
     // «Mi tarjeta» on the home screen opens at /tarjeta (no cookie needed for the manifest)
     Route::get('/tarjeta/app.webmanifest', [CardController::class, 'manifest'])->name('card.manifest');
+    // The admin on the home screen opens at /admin (icons: view filament/head-icons)
+    Route::get('/admin/app.webmanifest', [SeoController::class, 'adminManifest'])->name('admin.manifest');
 
     // Pedidos en línea: no session either. Only customers switched on in Clientes order, from
     // their own link (/pedir/{key}); the public menu offers WhatsApp only. The secret address

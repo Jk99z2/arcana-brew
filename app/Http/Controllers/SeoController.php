@@ -144,14 +144,15 @@ class SeoController extends Controller
 
     /**
      * Web app manifest: Android home-screen icon and colors. $startUrl is a customer's own
-     * ordering link (/pedir/...), so the installed app opens there (OnlineOrderController).
+     * ordering link (/pedir/...), so the installed app opens there (OnlineOrderController),
+     * or /admin for the staff's app (adminManifest()).
      */
-    public function manifest(CafeSettings $settings, string $startUrl = '/'): JsonResponse
+    public function manifest(CafeSettings $settings, string $startUrl = '/', ?string $name = null): JsonResponse
     {
         $cafe = $settings->all();
 
         return response()->json([
-            'name'             => $cafe['name'],
+            'name'             => $name ?? $cafe['name'],
             'short_name'       => mb_strimwidth($cafe['name'], 0, 12),
             'description'      => $cafe['about'],
             'lang'             => 'es-MX',
@@ -166,5 +167,15 @@ class SeoController extends Controller
                 ['src' => asset($cafe['icons']['512']), 'sizes' => '512x512', 'type' => 'image/png'],
             ],
         ], 200, ['Content-Type' => 'application/manifest+json'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * The admin on the home screen (iPhone: Safari › Agregar a inicio on any /admin page):
+     * opens at /admin as an app, so the bell's avisos work there. Public like the other
+     * manifests, since browsers fetch them without cookies.
+     */
+    public function adminManifest(CafeSettings $settings): JsonResponse
+    {
+        return $this->manifest($settings, '/admin', $settings->all()['name'].' · Admin');
     }
 }

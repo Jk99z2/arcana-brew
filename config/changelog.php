@@ -5,6 +5,16 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.21.1',
+        'date'    => '2026-12-24',
+        'title'   => 'El panel en la pantalla de inicio',
+        'items'   => [
+            'Al agregar el panel (/admin) a la pantalla de inicio del iPhone ahora sale el logo y el nombre del café, no una letra T. Se abre directo en el panel, listo para la campana de avisos.',
+            'Si ya lo habías agregado, bórralo de la pantalla de inicio y agrégalo otra vez desde Safari: el iPhone guarda el ícono del momento en que lo agregas.',
+            'El panel también muestra el ícono del café en la pestaña del navegador.',
+        ],
+    ],
+    [
         'version' => '1.21.0',
         'date'    => '2026-12-24',
         'title'   => 'Mi tarjeta: la cuenta de tus clientes',

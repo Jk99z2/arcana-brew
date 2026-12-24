@@ -337,6 +337,7 @@ class Loyalty
                 'customer_id' => $reward->customer_id,
                 'source' => 'panel',
                 'notes' => 'Canje: '.$reward->label(),
+                'promos_off' => true, // a free coffee gets no promoción on top
             ], [['variant_id' => $variant->id, 'qty' => 1, 'unit_price' => OrderTotals::money($price)]]);
             $item = $order->items->first();
 

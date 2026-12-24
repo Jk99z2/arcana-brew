@@ -45,6 +45,9 @@
                 @foreach ($state['items'] as $item)
                     <li><span>{{ $item['qty'] }} × {{ $item['name'] }}@if ($item['label'] !== '') · {{ $item['label'] }}@endif</span><strong>{{ $item['total'] }}</strong></li>
                 @endforeach
+                @foreach ($state['discounts'] as $discount)
+                    <li class="is-promo"><span>{{ $discount['name'] }}</span><strong>{{ $discount['amount'] }}</strong></li>
+                @endforeach
             </ul>
             <p class="order-total"><span>Total</span> <strong data-total>{{ $state['total'] }}</strong></p>
             <p class="card-hint" data-pay>Pagas al recogerlo, en efectivo o por transferencia.</p>
@@ -119,6 +122,15 @@
             const total = document.createElement('strong');
             total.textContent = item.total;
             li.append(name, total);
+            return li;
+        }), ...(state.discounts || []).map(promo => {
+            const li = document.createElement('li');
+            li.className = 'is-promo';
+            const name = document.createElement('span');
+            name.textContent = promo.name;
+            const amount = document.createElement('strong');
+            amount.textContent = promo.amount;
+            li.append(name, amount);
             return li;
         }));
         $('[data-total]').textContent = state.total;

@@ -10,9 +10,11 @@ use App\Models\MenuItem;
 use App\Models\MenuItemVariant;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Promotion;
 use App\Support\Ledger;
 use App\Support\OrderBook;
 use App\Support\OrderTotals;
+use App\Support\Promotions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -49,6 +51,11 @@ abstract class RegisterOrder extends Page
     public array $pasteWarnings = [];
 
     public ?string $pastedCode = null;
+
+    /** Promociones: the cupón typed for this order, and «Sin promociones» */
+    public string $coupon = '';
+
+    public bool $promosOff = false;
 
     abstract protected function existingOrder(): ?Order;
 
@@ -148,9 +155,19 @@ abstract class RegisterOrder extends Page
             ->filter(fn (array $p) => $p['variants'] !== [])
             ->values()->all();
 
+        $promo = $this->promoPreview();
+
         return [
             'products' => $products,
             'total' => OrderTotals::format($this->cartTotal()),
+            'subtotal' => OrderTotals::format(OrderTotals::money($promo['subtotal'])),
+            'discounts' => array_map(fn ($a) => [
+                'name' => $a['promotion']->name,
+                'amount' => OrderTotals::format(OrderTotals::money($a['cents'])),
+            ], $promo['applied']),
+            'lineDiscounts' => array_map(fn ($cents) => $cents > 0 ? OrderTotals::format(OrderTotals::money($cents)) : null, $promo['lines']),
+            'couponError' => $promo['coupon_error'],
+            'promosToday' => $this->promosOff ? [] : $this->promosToday(),
             'count' => array_sum(array_map(fn ($l) => (int) $l['qty'], $this->lines)),
             'isEdit' => $this->existingOrder() !== null,
             'pasteWarnings' => $this->pasteWarnings,
@@ -158,12 +175,53 @@ abstract class RegisterOrder extends Page
         ];
     }
 
+    /** What the customer pays: the lines less the promociones */
     public function cartTotal(): string
     {
-        return OrderTotals::total(array_map(fn ($l) => [
-            'qty' => (int) $l['qty'],
-            'unit_price' => is_numeric($l['unit_price']) ? $l['unit_price'] : 0,
-        ], $this->lines));
+        $promo = $this->promoPreview();
+
+        return OrderTotals::money(max(0, $promo['subtotal'] - $promo['discount']));
+    }
+
+    /** The promociones these lines would get if saved now (same rules as OrderBook) */
+    public function promoPreview(): array
+    {
+        $menuIds = MenuItemVariant::whereIn('id', array_filter(array_column($this->lines, 'variant_id')))->pluck('menu_item_id', 'id');
+        $lines = [];
+        foreach ($this->lines as $key => $line) {
+            $lines[] = [
+                'key' => $key,
+                'menu_item_id' => $menuIds[$line['variant_id'] ?? 0] ?? null,
+                'qty' => max(0, (int) $line['qty']),
+                'unit_price' => is_numeric($line['unit_price']) ? $line['unit_price'] : 0,
+                'list_price' => $line['list_price'] ?? null,
+            ];
+        }
+
+        if ($this->promosOff) {
+            $subtotal = array_sum(array_map(fn ($l) => $l['qty'] * OrderTotals::cents($l['unit_price']), $lines));
+
+            return ['subtotal' => $subtotal, 'discount' => 0, 'lines' => [], 'applied' => [], 'coupon' => null, 'coupon_error' => null];
+        }
+
+        $order = $this->existingOrder();
+
+        return Promotions::calculate(
+            $lines,
+            $this->coupon,
+            $order?->created_at ?? now(),
+            ($order?->source ?? $this->data['source'] ?? 'panel') === 'web' ? 'online' : 'panel',
+            $order?->id,
+        );
+    }
+
+    /** Names of the promociones that apply by themselves right now, as a reminder in the caja */
+    protected function promosToday(): array
+    {
+        return Promotion::whereNull('code')->where('active', true)->orderBy('name')->get()
+            ->filter(fn (Promotion $p) => $p->runsAt(now()) && $p->appliesOn('panel') && ! $p->usedUp())
+            ->map(fn (Promotion $p) => $p->name)
+            ->values()->all();
     }
 
     public function lineTotal(array $line): string
@@ -238,6 +296,8 @@ abstract class RegisterOrder extends Page
         if (! $this->existingOrder() && filled($this->pastedCode)) {
             $data['code'] = $this->pastedCode;
         }
+        $data['coupon_code'] = $this->coupon;
+        $data['promos_off'] = $this->promosOff;
         if ($paid && ! array_key_exists($data['payment_method'] ?? '', Payment::METHODS)) {
             $data['payment_method'] = 'efectivo';
         }

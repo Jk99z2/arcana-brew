@@ -29,18 +29,18 @@ class OrderTotals
         return $sign.intdiv($cents, 100).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
     }
 
-    /** qty × unit price, as a decimal string */
-    public static function line(int $qty, mixed $unitPrice): string
+    /** qty × unit price, less the line's promotion discount, as a decimal string */
+    public static function line(int $qty, mixed $unitPrice, mixed $discount = 0): string
     {
-        return self::money($qty * self::cents($unitPrice));
+        return self::money(max(0, $qty * self::cents($unitPrice) - self::cents($discount)));
     }
 
-    /** Sum of lines given as ['qty' => .., 'unit_price' => ..] */
+    /** Sum of lines given as ['qty' => .., 'unit_price' => .., 'discount' => .. (optional)] */
     public static function total(iterable $lines): string
     {
         $sum = 0;
         foreach ($lines as $line) {
-            $sum += (int) $line['qty'] * self::cents($line['unit_price']);
+            $sum += max(0, (int) $line['qty'] * self::cents($line['unit_price']) - self::cents($line['discount'] ?? 0));
         }
 
         return self::money($sum);
@@ -71,17 +71,17 @@ class OrderTotals
         return ($cents < 0 ? '-$' : '$').number_format(abs($cents) / 100, $decimals);
     }
 
-    /** Recompute every line_total and the order total from the stored lines. */
+    /** Recompute every line_total and the order total from the stored lines (net of promotions). */
     public static function refresh(Order $order): void
     {
         $order->load('items');
         foreach ($order->items as $item) {
-            $item->line_total = self::line($item->qty, $item->unit_price);
+            $item->line_total = self::line($item->qty, $item->unit_price, $item->discount);
             if ($item->isDirty('line_total')) {
                 $item->save();
             }
         }
-        $order->total = self::total($order->items->map->only(['qty', 'unit_price']));
+        $order->total = self::total($order->items->map->only(['qty', 'unit_price', 'discount']));
         $order->save();
     }
 }

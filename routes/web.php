@@ -48,6 +48,7 @@ Route::withoutMiddleware([
         Route::get('/app.webmanifest', [OnlineOrderController::class, 'partnerManifest'])->name('order.partner.manifest');
     });
     Route::post('/pedido', [OnlineOrderController::class, 'store'])->middleware('throttle:pedido-nuevo')->name('order.store');
+    Route::post('/pedido/cotizar', [OnlineOrderController::class, 'quote'])->middleware('throttle:pedido-cotizar')->name('order.quote');
     Route::middleware(NoIndex::class)->prefix('pedido/{token}')->where(['token' => '[A-Za-z0-9]{32,48}'])->group(function () {
         Route::get('/', [OnlineOrderController::class, 'show'])->name('order.show');
         Route::get('/estado', [OnlineOrderController::class, 'status'])->middleware('throttle:pedido-estado')->name('order.status');

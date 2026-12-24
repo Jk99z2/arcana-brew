@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\MenuItemVariant;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Promotion;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -21,8 +22,9 @@ class OrderBook
     public const MAX_PRICE = 9999;
 
     /**
-     * @param  array  $data  customer_id, customer_name, source, notes, and code (new orders only: the
-     *                      code of a pasted WhatsApp message, used when no other order has it)
+     * @param  array  $data  customer_id, customer_name, source, notes, coupon_code and promos_off (left out:
+     *                      the order keeps its own), and code (new orders only: the code of a pasted
+     *                      WhatsApp message, used when no other order has it)
      * @param  array  $lines  each: item_id (existing line) or variant_id (new line), qty, unit_price
      */
     public static function save(array $data, array $lines, ?Order $order = null, bool $delivered = false): Order
@@ -79,6 +81,8 @@ class OrderBook
                 'customer_name' => $customer?->name ?? (filled($data['customer_name'] ?? null) ? mb_substr(trim($data['customer_name']), 0, 120) : null),
                 'source' => $source,
                 'notes' => filled($data['notes'] ?? null) ? mb_substr(trim($data['notes']), 0, 2000) : null,
+                'coupon_code' => array_key_exists('coupon_code', $data) ? Promotion::normalizeCode($data['coupon_code']) : $order->coupon_code,
+                'promos_off' => array_key_exists('promos_off', $data) ? (bool) $data['promos_off'] : (bool) $order->promos_off,
             ]);
             $order->save();
 
@@ -104,7 +108,7 @@ class OrderBook
 
                 $item->qty = (int) $line['qty'];
                 $item->unit_price = OrderTotals::money(OrderTotals::cents($line['unit_price']));
-                $item->line_total = OrderTotals::line($item->qty, $item->unit_price);
+                $item->line_total = OrderTotals::line($item->qty, $item->unit_price, $item->discount);
                 $item->sort = $sort + 1;
                 $item->save();
                 $keep[] = $item->id;
@@ -112,6 +116,7 @@ class OrderBook
 
             // Lines taken out of an open order
             $order->items()->whereNotIn('id', $keep)->delete();
+            Promotions::applyTo($order);
             OrderTotals::refresh($order);
 
             if ($delivered && $order->isOpen()) {

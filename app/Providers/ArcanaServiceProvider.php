@@ -75,6 +75,7 @@ class ArcanaServiceProvider extends ServiceProvider
             Limit::perHour(40)->by('pedido|'.$request->ip()),
             Limit::perHour(10)->by('pedido|'.(is_string($request->input('key')) ? mb_substr($request->input('key'), 0, 48) : '')),
         ]);
+        RateLimiter::for('pedido-cotizar', fn (Request $request) => Limit::perMinute(60)->by('cotizar|'.$request->ip()));
         RateLimiter::for('pedido-estado', fn (Request $request) => Limit::perMinute(300)->by('estado|'.$request->ip()));
         RateLimiter::for('pedido-avisos', fn (Request $request) => Limit::perMinute(30)->by('avisos|'.$request->ip()));
 

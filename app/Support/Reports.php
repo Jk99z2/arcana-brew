@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\MenuItemVariant;
 use App\Models\Order;
+use App\Models\OrderPromotion;
 use App\Models\Payment;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -45,6 +46,7 @@ class Reports
         'presentacion' => 'Por presentación',
         'socio' => 'Por socio',
         'pago' => 'Por forma de pago',
+        'promocion' => 'Promociones',
         'visitas' => 'Visitas a la página',
     ];
 
@@ -202,6 +204,7 @@ class Reports
             'presentacion' => $this->byPresentation(),
             'socio' => $this->byPartner(),
             'pago' => $this->byMethod(),
+            'promocion' => $this->byPromotion(),
             'visitas' => $this->byVisits(),
             default => throw new \InvalidArgumentException("Reporte desconocido: {$key}"),
         };
@@ -345,6 +348,28 @@ class Reports
             'amount' => ['Monto', 'money'],
             'share' => ['% del total', 'pct'],
         ], $rows, ['method' => 'Total'] + $this->sumRow($rows, ['count', 'amount']), share: true, shareOf: 'amount');
+    }
+
+    /** What each promoción took off the delivered orders of the range (sales are already net of it) */
+    public function byPromotion(): array
+    {
+        $rows = [];
+        $used = OrderPromotion::whereIn('order_id', $this->orders()->pluck('id'))->orderBy('name')->get();
+        foreach ($used->groupBy(fn (OrderPromotion $p) => $p->promotion_id ? 'p'.$p->promotion_id : 'n'.$p->name) as $group) {
+            $first = $group->first();
+            $rows[] = [
+                'promotion' => $first->name.($first->code ? ' (cupón '.$first->code.')' : ''),
+                'orders' => $group->pluck('order_id')->unique()->count(),
+                'discount' => $group->sum(fn (OrderPromotion $p) => OrderTotals::cents($p->amount)),
+            ];
+        }
+        usort($rows, fn ($a, $b) => $b['discount'] <=> $a['discount']);
+
+        return $this->make('promocion', [
+            'promotion' => ['Promoción', 'text'],
+            'orders' => ['Pedidos que la usaron', 'int'],
+            'discount' => ['Descuento', 'money'],
+        ], $rows, ['promotion' => 'Total'] + $this->sumRow($rows, ['orders', 'discount']));
     }
 
     /**

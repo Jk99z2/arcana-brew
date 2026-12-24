@@ -5,6 +5,19 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.19.0',
+        'date'    => '2026-12-24',
+        'title'   => 'Pedidos en línea solo para tus clientes, y Avisos',
+        'items'   => [
+            'Solo piden en línea los clientes que tú eliges: en Clientes, enciende «Puede pedir en línea». Cada uno recibe su propia liga para pedir; mándasela desde «Liga para pedir» (con botón para WhatsApp).',
+            'La página pública ya no tiene «Hacer mi pedido»: cualquiera ve el menú y el carrito solo ofrece WhatsApp.',
+            'Con su liga, el cliente pide sin escribir su nombre ni celular (salen de Clientes) y puede agregarla a su pantalla de inicio como app. Si tiene tarjeta de lealtad, también la encuentra en «Mi tarjeta».',
+            'Apagar la casilla o el cliente hace que su liga deje de funcionar. «Cambiar liga» hace una nueva si alguien más la tiene.',
+            'Nueva sección Avisos: los pedidos en línea llegan al momento, resaltados hasta que alguien los ve, con un número en el menú lateral. Desde ahí los marcas Visto, Listo o Entregado. Opcional: sonido y vibración mientras está abierta.',
+            'Hasta 3 pedidos abiertos por cliente (antes, por celular).',
+        ],
+    ],
+    [
         'version' => '1.18.0',
         'date'    => '2026-12-23',
         'title'   => 'Pedidos en línea y avisos al celular',

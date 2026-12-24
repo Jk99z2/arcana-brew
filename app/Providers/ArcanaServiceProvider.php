@@ -73,7 +73,7 @@ class ArcanaServiceProvider extends ServiceProvider
         // The order's page asks for news every few seconds while it's open.
         RateLimiter::for('pedido-nuevo', fn (Request $request) => [
             Limit::perHour(40)->by('pedido|'.$request->ip()),
-            Limit::perHour(10)->by('pedido|'.Customer::normalizePhone((string) $request->input('phone'))),
+            Limit::perHour(10)->by('pedido|'.(is_string($request->input('key')) ? mb_substr($request->input('key'), 0, 48) : '')),
         ]);
         RateLimiter::for('pedido-estado', fn (Request $request) => Limit::perMinute(300)->by('estado|'.$request->ip()));
         RateLimiter::for('pedido-avisos', fn (Request $request) => Limit::perMinute(30)->by('avisos|'.$request->ip()));

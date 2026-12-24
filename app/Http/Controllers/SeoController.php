@@ -142,8 +142,11 @@ class SeoController extends Controller
         return response(implode("\n", $out)."\n", 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
     }
 
-    /** Web app manifest: Android home-screen icon and colors. */
-    public function manifest(CafeSettings $settings): JsonResponse
+    /**
+     * Web app manifest: Android home-screen icon and colors. $startUrl is a customer's own
+     * ordering link (/pedir/...), so the installed app opens there (OnlineOrderController).
+     */
+    public function manifest(CafeSettings $settings, string $startUrl = '/'): JsonResponse
     {
         $cafe = $settings->all();
 
@@ -152,8 +155,8 @@ class SeoController extends Controller
             'short_name'       => mb_strimwidth($cafe['name'], 0, 12),
             'description'      => $cafe['about'],
             'lang'             => 'es-MX',
-            'id'               => '/',
-            'start_url'        => '/',
+            'id'               => $startUrl,
+            'start_url'        => $startUrl,
             'scope'            => '/',
             'display'          => 'standalone',
             'background_color' => $cafe['colors']['crema'],

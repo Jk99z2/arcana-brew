@@ -39,8 +39,14 @@ Route::withoutMiddleware([
     Route::get('/sw.js', [PwaController::class, 'worker'])->name('pwa.worker');
     Route::get('/instalar', [PwaController::class, 'install'])->name('install');
 
-    // Pedidos en línea: no session either. The secret address of each order lets the customer
-    // follow it, cancel it while it's Nuevo and turn its avisos on (OnlineOrderController).
+    // Pedidos en línea: no session either. Only customers switched on in Clientes order, from
+    // their own link (/pedir/{key}); the public menu offers WhatsApp only. The secret address
+    // of each order lets the customer follow it, cancel it while it's Nuevo and turn its avisos
+    // on (OnlineOrderController).
+    Route::middleware(NoIndex::class)->prefix('pedir/{key}')->where(['key' => '[A-Za-z0-9]{32,48}'])->group(function () {
+        Route::get('/', [OnlineOrderController::class, 'partner'])->middleware(CountVisit::class)->name('order.partner');
+        Route::get('/app.webmanifest', [OnlineOrderController::class, 'partnerManifest'])->name('order.partner.manifest');
+    });
     Route::post('/pedido', [OnlineOrderController::class, 'store'])->middleware('throttle:pedido-nuevo')->name('order.store');
     Route::middleware(NoIndex::class)->prefix('pedido/{token}')->where(['token' => '[A-Za-z0-9]{32,48}'])->group(function () {
         Route::get('/', [OnlineOrderController::class, 'show'])->name('order.show');

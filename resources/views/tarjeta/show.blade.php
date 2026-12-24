@@ -21,6 +21,11 @@
         <h1>Mi tarjeta</h1>
         <p class="card-lead">Hola, {{ $customer->name }}.</p>
 
+        {{-- Customers switched on in Clientes also find their link to order here --}}
+        @if ($cafe['online_orders'] && $customer->canOrderOnline())
+            <p><a href="{{ $customer->orderUrl() }}" class="btn" rel="noreferrer">Hacer un pedido</a></p>
+        @endif
+
         <section class="card-box" aria-labelledby="sellos">
             <h2 id="sellos">{{ $progress['on_card'] }} de {{ $progress['needed'] }} sellos</h2>
             <ol class="card-stamps" aria-hidden="true">

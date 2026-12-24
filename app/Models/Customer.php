@@ -18,6 +18,9 @@ use Illuminate\Support\Str;
  *
  * Tarjeta de lealtad: a customer who signed up at /tarjeta logs in with phone + NIP (pin,
  * the «customer» guard). qr_token is what their QR holds. Sellos and cupones: App\Support\Loyalty.
+ *
+ * Pedidos en línea: only customers the staff switch on (online_ordering) can order from the
+ * page, from their own link /pedir/{order_key} (App\Http\Controllers\OnlineOrderController).
  */
 class Customer extends Model implements AuthenticatableContract
 {
@@ -31,9 +34,9 @@ class Customer extends Model implements AuthenticatableContract
     /** Days in each month, February with the 29th (birthdays) */
     public const MONTH_DAYS = [1 => 31, 2 => 29, 3 => 31, 4 => 30, 5 => 31, 6 => 30, 7 => 31, 8 => 31, 9 => 30, 10 => 31, 11 => 30, 12 => 31];
 
-    protected $fillable = ['name', 'phone', 'area', 'credit_limit', 'notes', 'active', 'birth_day', 'birth_month'];
+    protected $fillable = ['name', 'phone', 'area', 'credit_limit', 'notes', 'active', 'birth_day', 'birth_month', 'online_ordering'];
 
-    protected $hidden = ['pin', 'remember_token', 'qr_token'];
+    protected $hidden = ['pin', 'remember_token', 'qr_token', 'order_key'];
 
     /** The NIP is the password of the «customer» guard */
     public function getAuthPasswordName(): string
@@ -52,6 +55,7 @@ class Customer extends Model implements AuthenticatableContract
             'birth_month' => 'integer',
             'pin' => 'hashed',
             'registered_at' => 'datetime',
+            'online_ordering' => 'boolean',
         ];
     }
 
@@ -99,6 +103,49 @@ class Customer extends Model implements AuthenticatableContract
             'rewards as cards' => fn ($q) => $q->where('type', 'free_coffee')->whereNull('voided_at'),
             'rewards as coupons' => fn ($q) => $q->available(),
         ]);
+    }
+
+    /** Can order from the page right now: switched on in Clientes and active */
+    public function canOrderOnline(): bool
+    {
+        return $this->online_ordering && $this->active !== false && filled($this->order_key);
+    }
+
+    public function scopeOrderingOnline(Builder $query): void
+    {
+        $query->where('online_ordering', true)->where('active', true)->whereNotNull('order_key');
+    }
+
+    /** The customer whose link this is, if it works right now */
+    public static function forOrderKey(mixed $key): ?self
+    {
+        if (! is_string($key) || ! preg_match('/^[A-Za-z0-9]{32,48}$/', $key)) {
+            return null;
+        }
+
+        return self::orderingOnline()->where('order_key', $key)->first();
+    }
+
+    /** Their private link to order from the page, or null while they can't */
+    public function orderUrl(): ?string
+    {
+        return $this->canOrderOnline() ? route('order.partner', $this->order_key) : null;
+    }
+
+    /** «Cambiar liga»: the old link stops working at once */
+    public function renewOrderKey(): void
+    {
+        $this->forceFill(['order_key' => self::newOrderKey()])->save();
+    }
+
+    /** 40 random characters (letters and digits) */
+    public static function newOrderKey(): string
+    {
+        do {
+            $key = Str::random(40);
+        } while (self::where('order_key', $key)->exists());
+
+        return $key;
     }
 
     /** "3 de 10 · 1 cupón", with the counts of scopeWithLoyalty */
@@ -191,6 +238,10 @@ class Customer extends Model implements AuthenticatableContract
             if (! self::validBirthday($customer->birth_day, $customer->birth_month)) {
                 $customer->birth_day = null;
                 $customer->birth_month = null;
+            }
+            // Switched on for the first time: their link is made now
+            if ($customer->online_ordering && blank($customer->order_key)) {
+                $customer->order_key = self::newOrderKey();
             }
         });
 

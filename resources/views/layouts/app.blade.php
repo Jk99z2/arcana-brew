@@ -18,7 +18,7 @@
     <meta property="og:site_name" content="{{ $cafe['name'] }}">
     <meta property="og:title" content="@yield('title', $cafe['site_title'])">
     <meta property="og:description" content="@yield('description', $cafe['about'])">
-    <meta property="og:url" content="{{ url()->current() }}">
+    <meta property="og:url" content="@yield('og_url', url()->current())">
     <meta property="og:image" content="{{ asset($cafe['share_image']) }}">
     <meta name="twitter:card" content="summary_large_image">
 
@@ -26,7 +26,7 @@
     <link rel="icon" href="{{ asset($cafe['icons']['32']) }}" sizes="32x32" type="image/png">
     <link rel="icon" href="{{ asset($cafe['icons']['96']) }}" sizes="96x96" type="image/png">
     <link rel="apple-touch-icon" href="{{ asset($cafe['icons']['180']) }}">
-    <link rel="manifest" href="{{ url('/site.webmanifest') }}">
+    <link rel="manifest" href="@yield('manifest', url('/site.webmanifest'))">
 
     {{-- Self-hosted fonts (public/assets/fonts, OFL): no third-party requests, no render-blocking CSS --}}
     <link rel="preload" href="{{ asset('assets/fonts/titan-one-v17-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
@@ -336,6 +336,13 @@
         .drawer__or { display: flex; align-items: center; gap: .7rem; margin: 1.1rem 0 .8rem; color: var(--cafe-claro); font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
         .drawer__or::before, .drawer__or::after { content: ""; flex: 1; border-top: 1px dashed var(--crema-oscuro); }
         .drawer__trap { position: absolute !important; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+        .drawer__who { background: var(--crema); border-radius: 12px; padding: .7rem .9rem; margin: 0 0 .9rem; }
+
+        /* A customer's own ordering link (/pedir/...) */
+        .partner-strip {
+            background: var(--crema); color: var(--cafe); border-bottom: 1px solid var(--crema-oscuro);
+            padding: .75rem 4%; font-weight: 700; font-size: .95rem; text-align: center;
+        }
 
         /* Pedido en curso (menu page) and the order's live page (/pedido/...) */
         .order-banner {

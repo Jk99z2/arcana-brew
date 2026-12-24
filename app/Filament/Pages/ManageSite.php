@@ -225,13 +225,14 @@ class ManageSite extends Page
     {
         return [
             Section::make('Pedidos en línea')
-                ->description(WebPush::configured()
-                    ? 'Los clientes piden desde la página con su nombre y celular, siguen su pedido en vivo y pagan al recoger. Los avisos al celular están listos: actívalos en este teléfono con la campana de arriba.'
-                    : 'Los clientes piden desde la página con su nombre y celular, siguen su pedido en vivo y pagan al recoger. Los avisos al celular todavía no están configurados en el servidor (faltan las claves VAPID; ver la guía).')
+                ->description('Solo piden desde la página los clientes con «Puede pedir en línea» en Clientes, cada uno con su propia liga. Siguen su pedido en vivo y pagan al recoger. En la página pública el carrito solo ofrece WhatsApp. '
+                    .(WebPush::configured()
+                        ? 'Los avisos al celular están listos: actívalos en este teléfono con la campana de arriba.'
+                        : 'Los avisos al celular todavía no están configurados en el servidor (faltan las claves VAPID; ver la guía).'))
                 ->schema([
                     Toggle::make('online_orders')
                         ->label('Recibir pedidos desde la página')
-                        ->helperText('Apagado, el carrito solo ofrece mandar el pedido por WhatsApp, como antes. Úsalo cuando no estén atendiendo.'),
+                        ->helperText('Apagado, nadie puede pedir en línea (ni con su liga): el carrito solo ofrece mandar el pedido por WhatsApp. Úsalo cuando no estén atendiendo.'),
                 ]),
             Section::make('Niveles de margen')
                 ->description('Margen = (precio − costo) ÷ precio. En la tabla del Menú, cada presentación se colorea según estos niveles.')

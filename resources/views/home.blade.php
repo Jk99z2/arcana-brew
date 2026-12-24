@@ -1,12 +1,35 @@
 @extends('layouts.app')
 
-@push('head')
-    <script type="application/ld+json">{!! \App\Support\StructuredData::encode(\App\Support\StructuredData::home($cafe)) !!}</script>
-@endpush
+@php
+    // /pedir/{liga}: a customer switched on in Clientes (OnlineOrderController::partner).
+    // Only there does the cart offer «Hacer mi pedido»; the public menu offers WhatsApp only.
+    $partner ??= null;
+    $canOrder = $partner && $cafe['online_orders'] && empty($preview);
+@endphp
+
+@if ($partner)
+    {{-- Their private link: not indexed, not sent to other sites, installs as its own app --}}
+    @section('robots', 'noindex, nofollow')
+    @section('og_url', url('/'))
+    @section('manifest', route('order.partner.manifest', $partner->order_key))
+    @push('head')
+        <meta name="referrer" content="no-referrer">
+    @endpush
+@else
+    @push('head')
+        <script type="application/ld+json">{!! \App\Support\StructuredData::encode(\App\Support\StructuredData::home($cafe)) !!}</script>
+    @endpush
+@endif
 
 @section('content')
 
 @include('partials.site-header', ['onHome' => true])
+
+@if ($partner)
+    <div class="partner-strip" role="note">
+        <span>Hola, {{ \Illuminate\Support\Str::before($partner->name, ' ') }}. Desde aquí haces tu pedido y lo pagas al recogerlo. Agrega esta página a tu pantalla de inicio para pedir en un toque.</span>
+    </div>
+@endif
 
 {{-- An order placed from this phone that's still open (kept in this phone only, see the cart script) --}}
 <a class="order-banner" id="order-banner" href="#" hidden>
@@ -177,14 +200,16 @@
 
         <ul class="cart-list" id="cart-list"></ul>
 
-        <label for="customer-name">Nombre</label>
-        <input id="customer-name" type="text" maxlength="60" placeholder="¿A nombre de quién?" autocomplete="name">
-
-        @if ($cafe['online_orders'])
-            <label for="customer-phone">Celular (10 dígitos)</label>
-            <input id="customer-phone" type="tel" inputmode="numeric" maxlength="16" placeholder="314 123 4567" autocomplete="tel-national">
-            {{-- Only bots fill this in --}}
-            <input id="customer-website" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="drawer__trap">
+        @if ($partner)
+            {{-- Name and phone come from Clientes: nothing to type --}}
+            <p class="drawer__who">Pides como <strong>{{ $partner->name }}</strong></p>
+            <input id="customer-name" type="hidden" value="{{ $partner->name }}">
+            @unless ($cafe['online_orders'])
+                <p class="drawer__error" role="status">Por ahora no estamos recibiendo pedidos en línea. Puedes mandarlo por WhatsApp.</p>
+            @endunless
+        @else
+            <label for="customer-name">Nombre</label>
+            <input id="customer-name" type="text" maxlength="60" placeholder="¿A nombre de quién?" autocomplete="name">
         @endif
 
         <label for="customer-notes">Notas</label>
@@ -195,7 +220,7 @@
             <span data-cart-total>$0</span>
         </div>
 
-        @if ($cafe['online_orders'])
+        @if ($canOrder)
             <p class="drawer__error" id="order-error" role="alert" hidden></p>
             <button type="button" class="btn" id="place-order" disabled>
                 Hacer mi pedido
@@ -225,7 +250,9 @@
             'prefix'   => $cafe['order_code_prefix'],
             'timezone' => $cafe['timezone'],
             'alphabet' => \App\Support\OrderCode::ALPHABET,
-            'online'   => $cafe['online_orders'] && empty($preview),
+            'online'   => $canOrder,
+            'key'      => $canOrder ? $partner->order_key : null,
+            'tracking' => $cafe['online_orders'] && empty($preview),
             'orderUrl' => route('order.store'),
             'orderPage' => url('/pedido'),
         ];
@@ -242,10 +269,9 @@
     const countLabel = document.getElementById('cart-count-label');
     const totalEls   = document.querySelectorAll('[data-cart-total]');
     const sendBtn    = document.getElementById('send-order');
-    // Not in the admin's Vista previa: the button shows there but sends nothing
+    // Only on a customer's own link (never in the admin's Vista previa)
     const placeBtn   = cfg.online ? document.getElementById('place-order') : null;
     const nameInput  = document.getElementById('customer-name');
-    const phoneInput = document.getElementById('customer-phone');
     const notesInput = document.getElementById('customer-notes');
     const orderError = document.getElementById('order-error');
 
@@ -376,19 +402,16 @@
         window.open(`https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
     });
 
-    // Pedidos en línea: the order goes to the café (OnlineOrderController) and the customer
-    // follows it at its own page. Prices are taken from the menu on the server, not from here.
-    // Name and phone are remembered in this phone only (localStorage), for the next order.
+    // Pedidos en línea (only on a customer's own link, /pedir/...): the order goes to the café
+    // (OnlineOrderController) with the link's key, and the customer follows it at its own page.
+    // Prices are taken from the menu on the server, not from here. The orders placed from this
+    // phone are remembered in this phone only (localStorage), for the «va en curso» banner.
     const store = {
         get(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } },
         set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private mode */ } },
     };
 
     if (placeBtn) {
-        const saved = store.get('arcana.cliente', {});
-        if (saved.name && !nameInput.value) nameInput.value = saved.name;
-        if (saved.phone && !phoneInput.value) phoneInput.value = saved.phone;
-
         const fail = message => {
             orderError.textContent = message;
             orderError.hidden = false;
@@ -398,10 +421,6 @@
         placeBtn.addEventListener('click', async () => {
             if (cart.size === 0 || placing) return;
             orderError.hidden = true;
-            const name = nameInput.value.trim();
-            const phone = phoneInput.value.replace(/\D+/g, '').replace(/^521?(\d{10})$/, '$1');
-            if (!name) { nameInput.focus(); return fail('Escribe tu nombre.'); }
-            if (phone.length !== 10) { phoneInput.focus(); return fail('Escribe tu celular a 10 dígitos.'); }
 
             placing = true;
             placeBtn.disabled = true;
@@ -411,9 +430,8 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
                     body: JSON.stringify({
-                        name, phone,
+                        key: cfg.key,
                         notes: notesInput.value.trim(),
-                        website: document.getElementById('customer-website')?.value || '',
                         lines: [...cart.values()].map(i => ({ id: Number(i.id), qty: i.qty })),
                     }),
                 });
@@ -425,7 +443,6 @@
                         ? 'Son muchos pedidos seguidos. Espera unos minutos o mándalo por WhatsApp.'
                         : (first || data.message || 'No pudimos recibir tu pedido. Intenta de nuevo o mándalo por WhatsApp.'));
                 }
-                store.set('arcana.cliente', { name, phone });
                 const list = store.get('arcana.pedidos', []).filter(o => o.token !== data.token);
                 list.unshift({ token: data.token, code: data.code, at: Date.now() });
                 store.set('arcana.pedidos', list.slice(0, 5));
@@ -443,7 +460,7 @@
     // «Tu pedido va en curso»: the newest order placed from this phone in the last 12 hours
     const banner = document.getElementById('order-banner');
     const recent = store.get('arcana.pedidos', []).find(o => o && o.token && /^[A-Za-z0-9]{32,48}$/.test(o.token) && Date.now() - o.at < 12 * 3600 * 1000);
-    if (banner && recent && cfg.online) {
+    if (banner && recent && cfg.tracking) {
         banner.href = `${cfg.orderPage}/${recent.token}`;
         banner.querySelector('[data-banner-code]').textContent = recent.code;
         banner.hidden = false;

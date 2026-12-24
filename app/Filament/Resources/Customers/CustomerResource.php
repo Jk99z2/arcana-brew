@@ -11,14 +11,18 @@ use App\Filament\Resources\Customers\RelationManagers\PaymentsRelationManager;
 use App\Filament\Resources\Payments\PaymentFields;
 use App\Models\Customer;
 use App\Models\Payment;
+use App\Support\CafeSettings;
 use App\Support\Ledger;
 use App\Support\OrderTotals;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Summarizers\Sum;
@@ -28,6 +32,7 @@ use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 /**
  * Clientes, with their balance (fiado). Not in the Historial, like orders. A customer with
@@ -96,7 +101,79 @@ class CustomerResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components(CustomerFields::make(withActive: true))->columns(1);
+        return $schema->components([
+            ...CustomerFields::make(withActive: true),
+            Section::make('Pedidos en línea')
+                ->description('Solo los clientes con esta casilla pueden pedir desde la página, con su propia liga. En la página pública el carrito solo ofrece WhatsApp.')
+                ->schema([
+                    Toggle::make('online_ordering')
+                        ->label('Puede pedir en línea')
+                        ->helperText('Al guardar se crea su liga para pedir. Apagado, su liga deja de funcionar; si lo vuelves a encender, es la misma liga.'),
+                    TextEntry::make('order_link')
+                        ->label('Su liga para pedir')
+                        ->state(fn (?Customer $record) => $record?->orderUrl())
+                        ->copyable()
+                        ->copyMessage('Liga copiada')
+                        ->helperText('Mándasela por WhatsApp. Con ella pide sin escribir su nombre ni celular.')
+                        ->visible(fn (?Customer $record) => $record?->canOrderOnline() ?? false),
+                ]),
+        ])->columns(1);
+    }
+
+    /** «Liga para pedir»: the customer's private link, to copy or send by WhatsApp */
+    public static function orderLinkAction(): Action
+    {
+        return Action::make('orderLink')
+            ->label('Liga para pedir')
+            ->icon(Heroicon::OutlinedLink)
+            ->color('gray')
+            ->visible(fn (Customer $record) => $record->canOrderOnline())
+            ->modalHeading(fn (Customer $record) => "Liga para pedir de {$record->name}")
+            ->modalDescription('Con esta liga pide desde la página sin escribir su nombre ni celular, y paga al recoger. Es solo suya: si alguien más la tiene, usa «Cambiar liga».')
+            ->schema([
+                TextEntry::make('link')
+                    ->hiddenLabel()
+                    ->state(fn (Customer $record) => $record->orderUrl())
+                    ->copyable()
+                    ->copyMessage('Liga copiada'),
+            ])
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Cerrar')
+            ->extraModalFooterActions(fn (Customer $record) => array_filter([
+                filled($record->phone) ? Action::make('sendLink')
+                    ->label('Mandar por WhatsApp')
+                    ->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)
+                    ->url(self::whatsAppLink($record))
+                    ->openUrlInNewTab() : null,
+            ]));
+    }
+
+    /** «Cambiar liga»: a new link; the old one stops working at once */
+    public static function renewOrderLinkAction(): Action
+    {
+        return Action::make('renewOrderLink')
+            ->label('Cambiar liga')
+            ->icon(Heroicon::OutlinedArrowPath)
+            ->color('gray')
+            ->visible(fn (Customer $record) => $record->canOrderOnline())
+            ->requiresConfirmation()
+            ->modalHeading(fn (Customer $record) => "Cambiar la liga de {$record->name}")
+            ->modalDescription('La liga que tiene ahora deja de funcionar (también si la instaló como app). Luego mándale la nueva.')
+            ->modalSubmitActionLabel('Cambiar liga')
+            ->action(function (Customer $record) {
+                $record->renewOrderKey();
+                Notification::make()->success()->title('Liga nueva lista')->body('Ábrela en «Liga para pedir» para copiarla o mandarla.')->send();
+            });
+    }
+
+    /** wa.me with the link ready to send (Mexican number, 10 digits) */
+    public static function whatsAppLink(Customer $record): string
+    {
+        $phone = strlen((string) $record->phone) === 10 ? '52'.$record->phone : (string) $record->phone;
+        $text = 'Hola '.Str::before($record->name, ' ').', esta es tu liga para pedir en '.app(CafeSettings::class)->all()['name'].': '.$record->orderUrl()
+            ."\nPagas al recoger. Agrégala a tu pantalla de inicio para pedir en un toque.";
+
+        return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);
     }
 
     public static function table(Table $table): Table
@@ -170,6 +247,10 @@ class CustomerResource extends Resource
                     ->since()
                     ->placeholder('—')
                     ->sortable(),
+                ToggleColumn::make('online_ordering')
+                    ->label('Pide en línea')
+                    ->tooltip('Puede pedir desde la página con su liga')
+                    ->toggleable(),
                 ToggleColumn::make('active')
                     ->label('Activo'),
             ])
@@ -178,6 +259,10 @@ class CustomerResource extends Resource
                     ->label('Estado')
                     ->trueLabel('Activos')
                     ->falseLabel('Inactivos'),
+                TernaryFilter::make('online_ordering')
+                    ->label('Pedidos en línea')
+                    ->trueLabel('Pueden pedir en línea')
+                    ->falseLabel('No pueden pedir en línea'),
                 TernaryFilter::make('card')
                     ->label('Tarjeta de lealtad')
                     ->trueLabel('Con tarjeta')
@@ -189,6 +274,7 @@ class CustomerResource extends Resource
             ])
             ->recordActions([
                 self::abonoAction()->hiddenLabel()->tooltip('Registrar abono'),
+                self::orderLinkAction()->hiddenLabel()->tooltip('Liga para pedir'),
                 EditAction::make(),
                 DeleteAction::make()->visible(fn (Customer $record) => self::canDelete($record)),
             ]);

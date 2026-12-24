@@ -45,13 +45,15 @@ return [
         'free_coffee_max'   => null,
     ],
 
-    // Pedidos en línea: customers order from the menu page and follow it at /pedido/{código secreto}.
-    // Turned on and off in Sitio › Ventas. Payment is at pickup, as always.
+    // Pedidos en línea: customers switched on in Clientes order from their own link
+    // (/pedir/{liga}) and follow it at /pedido/{código secreto}. Turned on and off in
+    // Sitio › Ventas. Payment is at pickup, as always.
     'online' => [
-        'max_lines'          => 20,   // different products in one order
-        'max_qty'            => 20,   // of each product
-        'max_open_per_phone' => 3,    // open orders (Nuevo or Listo) one phone can have at a time
-        'poll_seconds'       => 5,    // how often an open order's page asks for news
+        'max_lines'             => 20, // different products in one order
+        'max_qty'               => 20, // of each product
+        'max_open_per_customer' => 3,  // open orders (Nuevo or Listo) one customer can have at a time
+        'poll_seconds'          => 5,  // how often an open order's page asks for news
+        'alerts_poll_seconds'   => 5,  // how often Avisos de pedidos (admin) looks for new orders
     ],
 
     // Avisos al celular (Web Push, App\Support\WebPush). Without both keys the site works the same

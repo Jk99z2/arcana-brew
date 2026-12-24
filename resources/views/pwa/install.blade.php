@@ -12,6 +12,8 @@
         <h1>Instala la app</h1>
         <p class="card-lead">{{ $cafe['name'] }} no se descarga de la tienda: agregas esta página a tu pantalla de inicio y se abre como una app. Así pides en un toque y te llegan los avisos de tu pedido.</p>
 
+        <p class="card-hint">¿Te mandamos una liga para pedir? Ábrela y sigue estos pasos desde esa página: así la app abre directo en tu liga, lista para pedir.</p>
+
         <p class="card-status" data-installed hidden>Ya la tienes instalada: la estás usando ahora.</p>
 
         <div class="install-quick" data-quick hidden>

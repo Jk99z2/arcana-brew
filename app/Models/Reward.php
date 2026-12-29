@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Cupón: a free coffee for a full card (period = card number) or a birthday coffee (period =
  * year). Written only by App\Support\Loyalty. Used once: order_item_id is the free line it
  * was redeemed on (unique). voided_at: its card lost a sello before it was used.
+ * notified_at: a birthday coupon's aviso went out (App\Support\CardAlerts::birthdays()).
  */
 class Reward extends Model
 {
@@ -24,6 +25,7 @@ class Reward extends Model
             'expires_at' => 'datetime',
             'redeemed_at' => 'datetime',
             'voided_at' => 'datetime',
+            'notified_at' => 'datetime',
         ];
     }
 

@@ -25,7 +25,10 @@ use function Illuminate\Support\defer;
  *   purchase aviso, so the phone never shows two for the same purchase.
  * - Past purchases stamped from Lealtad («Sellos por compras anteriores», «Agregar sellos a
  *   mano»): one aviso for the whole batch, never one per order.
- * - Undoing sellos or canjes, cancelling, and birthday coupons send nothing.
+ * - Birthday coupon (1.23.0): «¡Feliz cumpleaños!» at 9:00, not when the coupon is issued at
+ *   00:05, so no phone rings at midnight (birthdays(), daily schedule; also right away when
+ *   the staff issue a missed day by hand during the day). Once per coupon: rewards.notified_at.
+ * - Undoing sellos or canjes and cancelling send nothing.
  *
  * Sent after the database commits (nothing goes out for a purchase that was rolled back) and
  * after the response (defer), so saving an order never waits for Google's or Apple's servers.
@@ -80,6 +83,65 @@ class CardAlerts
                 'ttl' => self::PURCHASE_TTL,
             ];
         });
+    }
+
+    /** A birthday coupon's aviso is sent from this hour of the day on (café's time zone) */
+    public const BIRTHDAY_HOUR = 9;
+
+    /** …and not after this one, so a coupon issued by hand at night waits for the morning */
+    public const LAST_HOUR = 21;
+
+    /**
+     * Sends the aviso of the birthday coupons issued in the last 2 days that haven't had one
+     * and can still be used. Each coupon is marked notified, with or without phones, so it's
+     * announced once. Returns the number of customers who got it.
+     */
+    public static function birthdays(): int
+    {
+        if (! WebPush::configured()) {
+            return 0;
+        }
+
+        $sent = 0;
+        $coupons = Reward::query()
+            ->where('type', 'birthday')
+            ->whereNull('notified_at')
+            ->where('created_at', '>=', now()->subDays(2))
+            ->available()
+            ->with('customer')
+            ->get();
+
+        foreach ($coupons as $reward) {
+            // Claimed first, so two runs at the same moment never send it twice
+            $claimed = Reward::whereKey($reward->id)->whereNull('notified_at')->update(['notified_at' => now()]);
+            if ($claimed !== 1 || ! $reward->customer) {
+                continue;
+            }
+            $phones = self::phones($reward->customer);
+            if ($phones->isEmpty()) {
+                continue;
+            }
+
+            $name = strtok(trim((string) $reward->customer->name), ' ') ?: null;
+            $expiry = $reward->expires_at ? ' '.$reward->expiryLabel().'.' : '';
+            self::sendLater($phones, [
+                'title' => '¡Feliz cumpleaños'.($name ? ', '.mb_strimwidth($name, 0, 30, '…') : '').'!',
+                'body' => 'Tu café de cumpleaños te espera. Pídelo en el mostrador y muestra tu código.'.$expiry,
+                'url' => route('card').'#cupones',
+                'tag' => 'cumple-'.$reward->id,
+            ], self::PURCHASE_TTL);
+            $sent++;
+        }
+
+        return $sent;
+    }
+
+    /** Daytime in the café's time zone, when a birthday aviso may go out right away */
+    public static function daytime(): bool
+    {
+        $hour = (int) now()->timezone((string) config('app.timezone'))->format('G');
+
+        return $hour >= self::BIRTHDAY_HOUR && $hour < self::LAST_HOUR;
     }
 
     /** The phones that get this customer's purchase avisos (none when they switched them off) */
@@ -146,12 +208,18 @@ class CardAlerts
             $ttl = $message['ttl'];
             unset($message['ttl']);
 
-            defer(function () use ($phones, $message, $ttl) {
-                foreach ($phones as $phone) {
-                    /** @var PushSubscription $phone */
-                    WebPush::send($phone, $message, $ttl);
-                }
-            });
+            self::sendLater($phones, $message, $ttl);
+        });
+    }
+
+    /** Sends $message to $phones after the response (or at the end of a console command) */
+    private static function sendLater(Collection $phones, array $message, int $ttl): void
+    {
+        defer(function () use ($phones, $message, $ttl) {
+            foreach ($phones as $phone) {
+                /** @var PushSubscription $phone */
+                WebPush::send($phone, $message, $ttl);
+            }
         });
     }
 }

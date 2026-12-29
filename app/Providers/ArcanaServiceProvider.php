@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Http\Middleware\CanonicalHost;
 use App\Http\Middleware\CardSession;
 use App\Models\Customer;
+use App\Support\CardAlerts;
 use App\Support\OrderAlerts;
 use App\Support\VisitCounter;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -95,6 +96,12 @@ class ArcanaServiceProvider extends ServiceProvider
             $schedule->command('arcana:cupones-cumpleanos')
                 ->dailyAt('00:05')
                 ->timezone((string) config('app.timezone'));
+
+            // Its aviso in the morning, so no phone rings at midnight (App\Support\CardAlerts)
+            $schedule->call(fn () => CardAlerts::birthdays())
+                ->dailyAt(sprintf('%02d:00', CardAlerts::BIRTHDAY_HOUR))
+                ->timezone((string) config('app.timezone'))
+                ->name('arcana:avisos-cumpleanos');
         });
     }
 }

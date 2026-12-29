@@ -212,13 +212,13 @@
         @if ($pushKey)
             <section class="card-box order-push" id="avisos" aria-labelledby="avisos-titulo" data-alerts>
                 <h2 id="avisos-titulo">Avisos</h2>
-                <p data-alerts-text>Te avisamos en este celular cuando registremos una compra en tu tarjeta, cuando tu café gratis esté listo y cuando haya una promoción para ti.</p>
+                <p data-alerts-text>Te avisamos en este celular cuando registremos una compra en tu tarjeta, cuando tu café gratis esté listo, en tu cumpleaños y cuando haya una promoción para ti.</p>
                 <button type="button" class="btn" data-alerts-on>Activar avisos</button>
                 <fieldset class="card-alert-choices" data-alerts-choices hidden>
                     <legend>Avisarme de</legend>
                     <label class="card-check">
                         <input type="checkbox" data-alerts-choice="purchases" @checked($alertChoices['purchases'])>
-                        <span>Mis compras y mi café gratis</span>
+                        <span>Mis compras, mi café gratis y mi cumpleaños</span>
                     </label>
                     <label class="card-check">
                         <input type="checkbox" data-alerts-choice="promos" @checked($alertChoices['promos'])>
@@ -318,7 +318,7 @@
         choices.hidden = !yes;
         text.textContent = yes
             ? 'Listo: te avisamos en este celular de lo que elijas aquí.'
-            : 'Te avisamos en este celular cuando registremos una compra en tu tarjeta, cuando tu café gratis esté listo y cuando haya una promoción para ti.';
+            : 'Te avisamos en este celular cuando registremos una compra en tu tarjeta, cuando tu café gratis esté listo, en tu cumpleaños y cuando haya una promoción para ti.';
     };
 
     choices.querySelectorAll('[data-alerts-choice]').forEach(input => input.addEventListener('change', async () => {

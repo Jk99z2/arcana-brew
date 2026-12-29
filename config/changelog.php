@@ -5,6 +5,16 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.23.0',
+        'date'    => '2026-12-29',
+        'title'   => 'Aviso de cumpleaños',
+        'items'   => [
+            'Los clientes con avisos activados en Mi tarjeta reciben «¡Feliz cumpleaños!» el día de su cumpleaños, con su café de cumpleaños y la fecha en que vence.',
+            'El cupón se sigue dando a las 00:05, pero el aviso sale a las 9:00 para no sonar de madrugada. Si das un cupón de un día pasado a mano durante el día, el aviso sale en ese momento.',
+            'Cada cupón avisa una sola vez, y no avisa si ya se usó. Lo apaga el mismo interruptor de Mi tarjeta, que ahora se llama «Mis compras, mi café gratis y mi cumpleaños».',
+        ],
+    ],
+    [
         'version' => '1.22.0',
         'date'    => '2026-12-29',
         'title'   => 'Avisos de compras y café gratis',

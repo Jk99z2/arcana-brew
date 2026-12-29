@@ -11,9 +11,11 @@ use App\Models\PushSubscription;
 use App\Models\Reward;
 use App\Models\Stamp;
 use App\Models\User;
+use App\Support\CardAlerts;
 use App\Support\Loyalty;
 use App\Support\OrderBook;
 use App\Support\PromoAlerts;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Carbon;
@@ -288,6 +290,73 @@ class CardAlertsTest extends TestCase
         $this->assertSame('Sumamos 2 sellos a tu tarjeta', $avisos[0]['title']);
     }
 
+    // --- Birthday coupon (1.23.0) ---------------------------------------------------------------
+
+    public function test_the_birthday_coupon_aviso_waits_for_the_morning_and_goes_once(): void
+    {
+        $this->ana->forceFill(['birth_day' => 30, 'birth_month' => 12])->save();
+        $this->sale(); // a purchase before, so the coupon is given (and its own aviso)
+        $this->assertCount(1, $this->avisosTo('ana'));
+
+        // Issued at 00:05 by the schedule: no aviso at night
+        $this->travelTo(Carbon::parse('2026-12-30 00:05', 'America/Mexico_City'));
+        $this->artisan('arcana:cupones-cumpleanos')->expectsOutput('1 cupón de cumpleaños.')->assertSuccessful();
+        $this->assertCount(1, $this->avisosTo('ana'));
+
+        // 9:00: «¡Feliz cumpleaños!»
+        $this->travelTo(Carbon::parse('2026-12-30 09:00', 'America/Mexico_City'));
+        $this->assertSame(1, CardAlerts::birthdays());
+        $avisos = $this->avisosTo('ana');
+        $this->assertCount(2, $avisos);
+        $this->assertSame('¡Feliz cumpleaños, Ana!', $avisos[1]['title']);
+        $this->assertStringContainsString('Tu café de cumpleaños te espera.', $avisos[1]['body']);
+        $this->assertStringContainsString('Vence el 5 de enero.', $avisos[1]['body']);
+        $this->assertSame(route('card').'#cupones', $avisos[1]['url']);
+        $this->assertSame('43200', $avisos[1]['ttl']);
+        $this->assertNotNull(Reward::where('type', 'birthday')->sole()->notified_at);
+
+        // Never twice
+        $this->assertSame(0, CardAlerts::birthdays());
+        $this->travel(1)->days();
+        $this->assertSame(0, CardAlerts::birthdays());
+        $this->assertCount(2, $this->avisosTo('ana'));
+    }
+
+    public function test_a_birthday_coupon_issued_by_hand_during_the_day_sends_its_aviso_right_away(): void
+    {
+        $beto = $this->customer('Beto Ruiz', '3147654321');
+        $beto->forceFill(['birth_day' => 28, 'birth_month' => 12, 'alert_purchases' => false])->save();
+        $this->ana->forceFill(['birth_day' => 28, 'birth_month' => 12])->save();
+        $betoPhone = $this->subscribe($beto, 'beto');
+        $this->sale();
+        $this->sale($beto);
+
+        // 9:30 the day after: the staff run the missed day
+        $this->artisan('arcana:cupones-cumpleanos', ['--fecha' => '2026-12-28'])->expectsOutput('2 cupones de cumpleaños.')->assertSuccessful();
+        $this->assertSame('¡Feliz cumpleaños, Ana!', $this->avisosTo('ana')[1]['title']);
+        $this->assertCount(0, $this->avisosTo('beto', $betoPhone), 'Beto switched «Mis compras» off');
+        $this->assertSame(2, Reward::where('type', 'birthday')->whereNotNull('notified_at')->count(), 'Beto\'s is not sent later either');
+    }
+
+    public function test_used_or_old_birthday_coupons_get_no_aviso_and_the_morning_run_is_scheduled(): void
+    {
+        $this->ana->forceFill(['birth_day' => 29, 'birth_month' => 12])->save();
+        $this->sale();
+        $this->travelTo(Carbon::parse('2026-12-29 22:00', 'America/Mexico_City'));
+        $this->artisan('arcana:cupones-cumpleanos')->assertSuccessful();
+        $this->assertCount(1, $this->avisosTo('ana'), 'at 22:00 it waits for the morning');
+
+        Loyalty::redeem(Reward::where('type', 'birthday')->sole(), $this->variant()->id, $this->admin->id);
+        $this->travelTo(Carbon::parse('2026-12-30 09:00', 'America/Mexico_City'));
+        $this->assertSame(0, CardAlerts::birthdays(), 'already used');
+        $this->assertCount(1, $this->avisosTo('ana'));
+
+        $event = collect(app(Schedule::class)->events())->first(fn ($e) => $e->description === 'arcana:avisos-cumpleanos');
+        $this->assertNotNull($event);
+        $this->assertSame('0 9 * * *', $event->expression);
+        $this->assertSame('America/Mexico_City', $event->timezone);
+    }
+
     // --- Mi tarjeta ----------------------------------------------------------------------------
 
     public function test_mi_tarjeta_turns_each_kind_of_aviso_on_and_off(): void
@@ -297,7 +366,7 @@ class CardAlertsTest extends TestCase
         $this->actingAs($this->ana, 'customer');
         $this->get('/tarjeta')
             ->assertSee('Activar avisos')
-            ->assertSee('Mis compras y mi café gratis')
+            ->assertSee('Mis compras, mi café gratis y mi cumpleaños')
             ->assertSee('cuando registremos una compra en tu tarjeta');
 
         $this->postJson('/tarjeta/avisos/tipos', ['purchases' => false])->assertOk()->assertJson(['purchases' => false, 'promos' => true]);

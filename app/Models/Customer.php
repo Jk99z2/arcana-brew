@@ -58,6 +58,8 @@ class Customer extends Model implements AuthenticatableContract
             'pin' => 'hashed',
             'registered_at' => 'datetime',
             'online_ordering' => 'boolean',
+            'alert_purchases' => 'boolean',
+            'alert_promos' => 'boolean',
         ];
     }
 
@@ -86,7 +88,10 @@ class Customer extends Model implements AuthenticatableContract
         return $this->hasMany(LoyaltyLog::class);
     }
 
-    /** Phones where they turned on promo avisos in «Mi tarjeta» (App\Support\PromoAlerts) */
+    /**
+     * Phones where they turned on avisos in «Mi tarjeta»: their purchases and free coffees
+     * (alert_purchases, App\Support\CardAlerts) and promotions (alert_promos, App\Support\PromoAlerts)
+     */
     public function pushSubscriptions(): BelongsToMany
     {
         return $this->belongsToMany(PushSubscription::class)->withPivot('created_at');

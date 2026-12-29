@@ -415,6 +415,9 @@
         .order-push .btn { width: 100%; justify-content: center; margin-top: .4rem; }
         .order-push .card-link { margin-top: .6rem; }
         .order-push .card-error, .order-push .card-hint { margin-top: .6rem !important; }
+        .card-alert-choices { border: 0; padding: 0; margin: .8rem 0 0; display: grid; gap: .55rem; }
+        .card-alert-choices legend { font-weight: 700; margin-bottom: .4rem; padding: 0; }
+        .card-alert-choices[hidden] { display: none; }
         .order-actions { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; margin: 1.2rem 0 .8rem; }
         .order-actions a { font-weight: 700; }
         .install-steps ol { padding-left: 1.3rem; }

@@ -30,6 +30,7 @@ class PromoAlerts
         return Customer::query()
             ->withCard()
             ->where('active', true)
+            ->where('alert_promos', true)
             ->when($promotion->audience === 'partners', fn (Builder $q) => $q->orderingOnline())
             ->whereHas('pushSubscriptions');
     }

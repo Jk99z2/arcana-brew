@@ -195,7 +195,7 @@ class CustomerAccountTest extends TestCase
         $this->get('/tarjeta')->assertSee('href="'.route('card.manifest').'"', false);
     }
 
-    // --- Avisos de promociones -----------------------------------------------------------------
+    // --- Avisos (promociones; purchases and free coffee are in CardAlertsTest) ----------------
 
     public function test_promo_avisos_are_turned_on_and_off_per_phone(): void
     {
@@ -204,12 +204,12 @@ class CustomerAccountTest extends TestCase
         $ana = $this->customer('Ana López', '3141234567');
         $this->actingAs($ana, 'customer');
         // Without server keys there are no avisos, and the box isn't shown
-        $this->get('/tarjeta')->assertDontSee('Avisos de promociones');
+        $this->get('/tarjeta')->assertDontSee('Activar avisos');
         $this->postJson('/tarjeta/avisos', ['subscription' => []])->assertStatus(422);
 
         WebPushTest::configureKeys();
         $phone = ['endpoint' => 'https://fcm.googleapis.com/fcm/send/ana'] + WebPushTest::phone()['subscription'];
-        $this->get('/tarjeta')->assertSee('Avisos de promociones')->assertSee('Avisarme de promociones');
+        $this->get('/tarjeta')->assertSee('id="avisos-titulo">Avisos</h2>', false)->assertSee('Activar avisos')->assertSee('Promociones');
 
         $this->postJson('/tarjeta/avisos', ['subscription' => $phone])->assertOk();
         $this->postJson('/tarjeta/avisos', ['subscription' => $phone])->assertOk();

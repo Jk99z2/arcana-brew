@@ -27,7 +27,8 @@ use Illuminate\Validation\ValidationException;
  * Sellos and cupones are given by the staff in the admin, never from here.
  *
  * «Mi tarjeta» is the customer's account (1.21.0): sellos and cupones, their purchases and
- * what they owe, the promotions marked for them, and promo avisos on their phone. Socios
+ * what they owe, the promotions marked for them, and avisos on their phone (their purchases
+ * and free coffees, 1.22.0, and promotions; each can be switched off). Socios
  * (customers with «Puede pedir en línea», Customer::isPartner()) also order from here: the
  * button opens their own link (/pedir/{key}), which keeps working on its own as a shortcut.
  * That link never signs anyone in: seeing the account always takes the phone and the NIP.
@@ -68,10 +69,11 @@ class CardController extends Controller
             'promos' => Promotion::shownTo($customer),
             'pushKey' => WebPush::publicKey(),
             'alertPhones' => $customer->pushSubscriptions()->pluck('endpoint_hash')->all(),
+            'alertChoices' => ['purchases' => (bool) $customer->alert_purchases, 'promos' => (bool) $customer->alert_promos],
         ]);
     }
 
-    /** Promo avisos on this phone («Mi tarjeta» › Avisos), asked by a tap on the page */
+    /** Avisos on this phone («Mi tarjeta» › Avisos), asked by a tap on the page */
     public function alertsOn(Request $request): JsonResponse
     {
         $customer = $this->customer();
@@ -94,6 +96,34 @@ class CardController extends Controller
         }
 
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * What this customer's avisos tell them, on every phone: «Mis compras y café gratis»
+     * (alert_purchases) and «Promociones» (alert_promos). JSON from «Mi tarjeta» › Avisos.
+     */
+    public function alertChoices(Request $request): JsonResponse
+    {
+        $customer = $this->customer();
+        if (! $customer) {
+            return response()->json(['message' => 'Tu sesión terminó. Vuelve a entrar con tu NIP.'], 401);
+        }
+        if (! $request->isJson()) {
+            return response()->json(['message' => 'No se pudo guardar. Intenta de nuevo.'], 422);
+        }
+        $choices = [];
+        foreach (['purchases' => 'alert_purchases', 'promos' => 'alert_promos'] as $key => $column) {
+            if ($request->has($key)) {
+                $value = filter_var($request->input($key), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
+                if ($value === null) {
+                    return response()->json(['message' => 'No se pudo guardar. Intenta de nuevo.'], 422);
+                }
+                $choices[$column] = $value;
+            }
+        }
+        $customer->forceFill($choices)->save();
+
+        return response()->json(['ok' => true, 'purchases' => $customer->alert_purchases, 'promos' => $customer->alert_promos]);
     }
 
     public function alertsOff(Request $request): JsonResponse

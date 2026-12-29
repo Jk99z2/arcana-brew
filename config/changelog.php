@@ -5,6 +5,18 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.22.0',
+        'date'    => '2026-12-29',
+        'title'   => 'Avisos de compras y café gratis',
+        'items'   => [
+            'Los clientes con avisos activados en Mi tarjeta reciben un aviso cuando registras una compra suya: el código del pedido, el total, el sello que ganó y cuántos le faltan para su café gratis.',
+            'Cuando completan su tarjeta les llega «¡Tu café gratis está listo!» con la fecha en que vence, en lugar del aviso de la compra.',
+            'La compra avisa al quedar Entregada, una sola vez por pedido: en la caja, en línea o un termo con precio a mano. Lo que agregas en Lealtad por compras anteriores manda un solo aviso por vez.',
+            'No avisan: el canje del café gratis, deshacer un sello o un canje, cancelar un pedido ni el cupón de cumpleaños.',
+            'En Mi tarjeta, la sección Avisos ahora dice qué les avisamos y el cliente elige: «Mis compras y mi café gratis» y «Promociones». Las dos vienen encendidas, también para quien ya tenía activados los avisos de promociones.',
+        ],
+    ],
+    [
         'version' => '1.21.1',
         'date'    => '2026-12-24',
         'title'   => 'El panel en la pantalla de inicio',

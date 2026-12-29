@@ -1,6 +1,7 @@
 {{--
     «Mi tarjeta»: the customer's account (CardController::show). Sellos, cupones and the QR (it
-    holds only a random token); their purchases; the promotions marked for them; promo avisos.
+    holds only a random token); their purchases; the promotions marked for them; avisos
+    (purchases, free coffee and promotions, each with its own switch).
     Socios (Customer::isPartner(), «Puede pedir en línea» in Clientes) also order from here.
 --}}
 @extends('layouts.app')
@@ -210,9 +211,20 @@
 
         @if ($pushKey)
             <section class="card-box order-push" id="avisos" aria-labelledby="avisos-titulo" data-alerts>
-                <h2 id="avisos-titulo">Avisos de promociones</h2>
-                <p data-alerts-text>Te avisamos en este celular cuando haya una promoción o un cupón para ti.</p>
-                <button type="button" class="btn" data-alerts-on>Avisarme de promociones</button>
+                <h2 id="avisos-titulo">Avisos</h2>
+                <p data-alerts-text>Te avisamos en este celular cuando registremos una compra en tu tarjeta, cuando tu café gratis esté listo y cuando haya una promoción para ti.</p>
+                <button type="button" class="btn" data-alerts-on>Activar avisos</button>
+                <fieldset class="card-alert-choices" data-alerts-choices hidden>
+                    <legend>Avisarme de</legend>
+                    <label class="card-check">
+                        <input type="checkbox" data-alerts-choice="purchases" @checked($alertChoices['purchases'])>
+                        <span>Mis compras y mi café gratis</span>
+                    </label>
+                    <label class="card-check">
+                        <input type="checkbox" data-alerts-choice="promos" @checked($alertChoices['promos'])>
+                        <span>Promociones</span>
+                    </label>
+                </fieldset>
                 <button type="button" class="card-link" data-alerts-off hidden>Ya no avisarme en este celular</button>
                 <p class="card-error" data-alerts-error hidden></p>
                 <p class="card-hint" data-alerts-install hidden>
@@ -274,6 +286,7 @@
             'csrf' => csrf_token(),
             'onUrl' => route('card.alerts'),
             'offUrl' => route('card.alerts.off'),
+            'choicesUrl' => route('card.alerts.choices'),
             'phones' => $alertPhones,
         ];
     @endphp
@@ -290,7 +303,7 @@
         }
     }));
 
-    // Promo avisos on this phone
+    // Avisos on this phone: purchases, free coffee and promotions (each can be switched off)
     const box = document.querySelector('[data-alerts]');
     if (!box || !cfg.pushKey || !window.ArcanaAvisos) return;
     const A = window.ArcanaAvisos;
@@ -298,13 +311,28 @@
     const text = box.querySelector('[data-alerts-text]'), error = box.querySelector('[data-alerts-error]');
     const headers = { 'X-CSRF-TOKEN': cfg.csrf };
 
+    const choices = box.querySelector('[data-alerts-choices]');
     const showOn = yes => {
         on.hidden = yes;
         off.hidden = !yes;
+        choices.hidden = !yes;
         text.textContent = yes
-            ? 'Listo: te avisamos en este celular cuando haya una promoción o un cupón para ti.'
-            : 'Te avisamos en este celular cuando haya una promoción o un cupón para ti.';
+            ? 'Listo: te avisamos en este celular de lo que elijas aquí.'
+            : 'Te avisamos en este celular cuando registremos una compra en tu tarjeta, cuando tu café gratis esté listo y cuando haya una promoción para ti.';
     };
+
+    choices.querySelectorAll('[data-alerts-choice]').forEach(input => input.addEventListener('change', async () => {
+        error.hidden = true;
+        input.disabled = true;
+        try {
+            await A.post(cfg.choicesUrl, { [input.dataset.alertsChoice]: input.checked }, headers);
+        } catch (e) {
+            input.checked = !input.checked;
+            error.textContent = e.message;
+            error.hidden = false;
+        }
+        input.disabled = false;
+    }));
 
     async function hash(text) {
         if (!window.crypto?.subtle) return null;

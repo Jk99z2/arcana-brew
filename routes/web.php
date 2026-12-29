@@ -72,7 +72,8 @@ Route::middleware(NoIndex::class)->prefix('tarjeta')->group(function () {
     Route::post('/entrar', [CardController::class, 'login'])->middleware('throttle:tarjeta-entrar')->name('card.login');
     Route::post('/salir', [CardController::class, 'logout'])->name('card.logout');
     Route::get('/qr.png', [CardController::class, 'qr'])->name('card.qr');
-    // Avisos de promociones on this phone (JSON from «Mi tarjeta», with the CSRF token)
+    // Avisos on this phone (JSON from «Mi tarjeta», with the CSRF token): purchases, free coffee, promotions
     Route::post('/avisos', [CardController::class, 'alertsOn'])->middleware('throttle:pedido-avisos')->name('card.alerts');
+    Route::post('/avisos/tipos', [CardController::class, 'alertChoices'])->middleware('throttle:pedido-avisos')->name('card.alerts.choices');
     Route::post('/avisos/quitar', [CardController::class, 'alertsOff'])->middleware('throttle:pedido-avisos')->name('card.alerts.off');
 });

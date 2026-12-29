@@ -31,6 +31,8 @@ use LogicException;
  * - Purchases from before the tarjeta: the staff stamp a customer's delivered orders that have
  *   no sello yet (stampPastOrders, same unique key), or add sellos by hand for purchases that
  *   aren't orders in the app (addManualStamps: order_id null, with the day and a note).
+ * - Avisos: a recorded purchase and a free coffee ready reach the customer's phone
+ *   (App\Support\CardAlerts), once per order or per batch of past purchases.
  * - Birthday coupon: once a year, on the birthday (Feb 29 → Feb 28 in other years), only for
  *   customers with at least one delivered order (birthdayCoupons(), daily schedule).
  */
@@ -108,7 +110,8 @@ class Loyalty
         }
 
         if ($order->status === 'entregado' && $order->customer_id) {
-            self::stampOrder($order);
+            [$count, $issued] = self::stamp($order);
+            CardAlerts::purchase($order, $count, $issued);
         } elseif ($order->status === 'cancelado') {
             $reason = 'Pedido '.$order->code.' cancelado'.(filled($order->cancel_reason) ? ': '.$order->cancel_reason : '');
             self::voidOrder($order, $order->cancelled_by, mb_substr($reason, 0, 255));
@@ -121,15 +124,25 @@ class Loyalty
      */
     public static function stampOrder(Order $order, ?int $userId = null): int
     {
+        return self::stamp($order, $userId)[0];
+    }
+
+    /**
+     * stampOrder() that also returns the coupons it issued, for the customer's aviso
+     *
+     * @return array{0: int, 1: Collection}
+     */
+    private static function stamp(Order $order, ?int $userId = null): array
+    {
         if ($order->status !== 'entregado' || ! $order->customer_id) {
-            return 0;
+            return [0, collect()];
         }
 
         try {
             return DB::transaction(function () use ($order, $userId) {
                 $customer = Customer::whereKey($order->customer_id)->lockForUpdate()->first();
                 if (! $customer || Stamp::where('order_id', $order->id)->exists()) {
-                    return 0;
+                    return [0, collect()];
                 }
 
                 $count = self::stampsFor($order);
@@ -142,14 +155,12 @@ class Loyalty
                         'created_by' => $userId ?? auth('web')->id() ?? $order->created_by,
                     ]);
                 }
-                if ($count > 0) {
-                    self::syncCoupons($customer, $userId);
-                }
+                $issued = $count > 0 ? self::syncCoupons($customer, $userId) : collect();
 
-                return $count;
+                return [$count, $issued];
             });
         } catch (UniqueConstraintViolationException) {
-            return 0; // stamped at the same moment by another request
+            return [0, collect()]; // stamped at the same moment by another request
         }
     }
 
@@ -176,17 +187,21 @@ class Loyalty
 
         $added = 0;
         $stamped = [];
+        $issued = collect();
         foreach ($orders as $order) {
-            $count = self::stampOrder($order, $userId);
+            [$count, $coupons] = self::stamp($order, $userId);
             if ($count > 0) {
                 $added += $count;
                 $stamped[] = $order->code;
+                $issued = $issued->merge($coupons);
             }
         }
         if ($added > 0) {
             self::log($customer->id, $userId, 'past_orders_stamped', [
                 'details' => mb_substr(($added === 1 ? '1 sello' : "$added sellos").': '.implode(', ', $stamped), 0, 255),
             ]);
+            // One aviso for the whole batch, never one per order
+            CardAlerts::stampsAdded($customer, $added, $issued);
         }
 
         return $added;
@@ -224,7 +239,8 @@ class Loyalty
             self::log($customer->id, $userId, 'manual_stamps', [
                 'details' => mb_substr(($count === 1 ? '1 sello' : "$count sellos").' del '.$day->locale('es')->isoFormat('D [de] MMMM [de] YYYY').($note ? ': '.$note : ''), 0, 255),
             ]);
-            self::syncCoupons($customer, $userId);
+            $issued = self::syncCoupons($customer, $userId);
+            CardAlerts::stampsAdded($customer, $count, $issued);
         });
 
         return $count;

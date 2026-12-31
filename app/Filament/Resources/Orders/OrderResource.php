@@ -11,17 +11,20 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentAllocation;
 use App\Support\Ledger;
+use App\Support\OrderBook;
 use App\Support\OrderTotals;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -63,9 +66,10 @@ class OrderResource extends Resource
         return false;
     }
 
+    /** Nuevo, Listo and Entregado; not cancelled orders or free coffee canjes (OrderBook::lockedReason) */
     public static function canEdit(Model $record): bool
     {
-        return $record instanceof Order && $record->isOpen();
+        return $record instanceof Order && OrderBook::lockedReason($record) === null;
     }
 
     public static function getNavigationBadge(): ?string
@@ -148,6 +152,8 @@ class OrderResource extends Resource
                 self::deliverAction(),
                 self::deliverPaidAction(),
                 self::chargeAction(onlyDelivered: true),
+                self::editPaymentAction(),
+                self::editAction(),
                 self::cancelAction(),
                 ViewAction::make()->hiddenLabel()->tooltip('Ver'),
             ])
@@ -365,6 +371,86 @@ class OrderResource extends Resource
                 $record->refresh();
                 Notification::make()->success()
                     ->title('Cobro registrado: '.OrderTotals::format($payment->amount))
+                    ->body("{$record->code} · ".$record->paymentLabel())
+                    ->send();
+            });
+    }
+
+    /** Editar: the caja with the order's lines. Between Cobrar and Cancelar. */
+    public static function editAction(): Action
+    {
+        return Action::make('edit')
+            ->label('Editar')
+            ->icon(Heroicon::OutlinedPencilSquare)
+            ->color('gray')
+            ->visible(fn (Order $record) => self::canEdit($record))
+            ->url(fn (Order $record) => self::getUrl('edit', ['record' => $record]));
+    }
+
+    /** The order's own cobros that «Editar cobro» can change, newest first */
+    private static function editablePayments(Order $order): Collection
+    {
+        if ($order->status === 'cancelado' && ! $order->customer_id) {
+            return collect();
+        }
+
+        return $order->payments()->valid()->orderByDesc('paid_at')->orderByDesc('id')->get();
+    }
+
+    /**
+     * «Editar cobro»: change the amount (a partial payment that was really more or less), the
+     * method, reference or date of a cobro taken for this order. Ledger::correct annuls the old
+     * one («Corregido: …») and records the new one, so Cobros keeps both.
+     */
+    public static function editPaymentAction(): Action
+    {
+        return Action::make('editPayment')
+            ->label('Editar cobro')
+            ->icon(Heroicon::OutlinedPencil)
+            ->color('gray')
+            ->visible(fn (Order $record) => self::editablePayments($record)->isNotEmpty())
+            ->modalHeading(fn (Order $record) => "Editar cobro de {$record->code}")
+            ->modalDescription(fn (Order $record) => $record->customerLabel().' · total '.OrderTotals::format($record->total)
+                .', pagado '.OrderTotals::format($record->paid)
+                .(OrderTotals::cents($record->remaining()) > 0 ? ', falta '.OrderTotals::format($record->remaining()) : '')
+                .'. El cobro anterior queda anulado en Cobros, con lo que cambió, y el nuevo sigue a nombre de quien lo recibió.')
+            ->modalSubmitActionLabel('Guardar cobro')
+            ->fillForm(fn (Order $record) => PaymentFields::fillFrom(self::editablePayments($record)->first()))
+            ->schema(fn (Order $record) => [
+                Select::make('payment_id')
+                    ->label('Cobro')
+                    ->options(self::editablePayments($record)->mapWithKeys(fn (Payment $p) => [$p->id => PaymentFields::label($p)])->all())
+                    ->selectablePlaceholder(false)
+                    ->required()
+                    ->live()
+                    ->afterStateUpdated(function ($state, Set $set) use ($record) {
+                        $payment = self::editablePayments($record)->firstWhere('id', (int) $state);
+                        if ($payment) {
+                            foreach (PaymentFields::fillFrom($payment) as $key => $value) {
+                                $set($key, $value);
+                            }
+                        }
+                    })
+                    ->visible(fn () => self::editablePayments($record)->count() > 1),
+                ...PaymentFields::correction(
+                    $record->customer_id
+                        ? 'Lo que pagó de verdad. Si es más de lo que falta, lo que sobra queda a su favor.'
+                        : 'Lo que pagó de verdad. Sin cliente, los cobros no pueden pasar del total.'
+                ),
+            ])
+            ->action(function (Order $record, array $data) {
+                $payment = self::editablePayments($record)->firstWhere('id', (int) ($data['payment_id'] ?? 0))
+                    ?? self::editablePayments($record)->first();
+                $new = Ledger::correct($payment, $data, auth()->id());
+                $record->refresh();
+
+                if ($new->is($payment)) {
+                    Notification::make()->info()->title('Sin cambios')->body('El cobro quedó igual.')->send();
+
+                    return;
+                }
+                Notification::make()->success()
+                    ->title('Cobro corregido: '.OrderTotals::format($payment->amount).' → '.OrderTotals::format($new->amount))
                     ->body("{$record->code} · ".$record->paymentLabel())
                     ->send();
             });

@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Cobro: money received for an order or as an abono to a customer's account. Recorded only
- * through App\Support\Ledger, never edited or deleted: a mistaken one is annulled with a
- * reason. Not in the Historial: each cobro keeps who received it and, if annulled, who and why.
+ * through App\Support\Ledger, never changed in place or deleted: a mistaken one is annulled
+ * with a reason, and «Editar cobro» (Ledger::correct) annuls it and records the right one. Not in the Historial: each cobro keeps who received it and, if annulled, who and why.
  */
 class Payment extends Model
 {

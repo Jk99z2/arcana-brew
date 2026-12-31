@@ -149,6 +149,74 @@ class Ledger
         });
     }
 
+    /**
+     * «Editar cobro»: a cobro taken with the wrong amount (a partial payment of $40 that was
+     * really $50), method, reference or date. Cobros are never changed in place: the old one is
+     * annulled («Corregido: …», with who did it) and a new one is recorded for the same order or
+     * account, received by the same partner. Returns the new cobro, or the same one when
+     * nothing changed. $data: amount, method, reference, paid_at, note (optional, why).
+     */
+    public static function correct(Payment $payment, array $data, ?int $userId): Payment
+    {
+        $payment = Payment::with('order')->findOrFail($payment->id);
+        if ($payment->isVoided()) {
+            throw ValidationException::withMessages(['amount' => 'Este cobro está anulado: ya no se puede editar.']);
+        }
+        $order = $payment->order;
+        if ($order && $order->status === 'cancelado' && ! $payment->customer_id) {
+            throw ValidationException::withMessages(['amount' => "El pedido {$order->code} está cancelado y no tiene cliente: si devolviste el dinero, anula el cobro."]);
+        }
+
+        $amount = $data['amount'] ?? null;
+        $method = $data['method'] ?? $payment->method;
+        $reference = $method === 'transferencia' && filled($data['reference'] ?? null) ? mb_substr(trim($data['reference']), 0, 120) : null;
+        $paidAt = filled($data['paid_at'] ?? null) ? Carbon::parse($data['paid_at']) : $payment->paid_at;
+        // The form shows minutes only: the same minute keeps the cobro's own time
+        if ($paidAt->format('Y-m-d H:i') === $payment->paid_at->format('Y-m-d H:i')) {
+            $paidAt = $payment->paid_at;
+        }
+
+        $same = is_numeric($amount) && OrderTotals::same($amount, $payment->amount)
+            && $method === $payment->method
+            && $reference === $payment->reference
+            && $paidAt->format('Y-m-d H:i') === $payment->paid_at->format('Y-m-d H:i');
+        if ($same) {
+            return $payment;
+        }
+
+        $changes = collect([
+            is_numeric($amount) && ! OrderTotals::same($amount, $payment->amount)
+                ? OrderTotals::format($payment->amount).' → '.OrderTotals::format(OrderTotals::money(OrderTotals::cents($amount)))
+                : null,
+            $method !== $payment->method ? (Payment::METHODS[$payment->method] ?? $payment->method).' → '.(Payment::METHODS[$method] ?? $method) : null,
+            $reference !== $payment->reference && $method === $payment->method ? 'referencia' : null,
+            $paidAt->format('Y-m-d H:i') !== $payment->paid_at->format('Y-m-d H:i') ? 'fecha' : null,
+        ])->filter()->implode(', ');
+        $note = trim((string) ($data['note'] ?? ''));
+        $reason = 'Corregido: '.$changes.($note !== '' ? '. '.$note : '');
+
+        return DB::transaction(function () use ($payment, $order, $amount, $method, $reference, $paidAt, $reason, $userId) {
+            self::void($payment, $reason, $userId);
+
+            $fields = [
+                'amount' => $amount,
+                'method' => $method,
+                'reference' => $reference,
+                'paid_at' => $paidAt,
+            ];
+
+            // A cobro on an order the customer later cancelled: the money is on their account
+            if ($order && $order->status === 'cancelado') {
+                $new = self::record($fields + ['customer_id' => $payment->customer_id], $payment->received_by ?? $userId);
+                $new->forceFill(['order_id' => $order->id])->save();
+
+                return $new;
+            }
+
+            return self::record($fields + ($order ? ['order_id' => $order->id] : ['customer_id' => $payment->customer_id]), $payment->received_by ?? $userId);
+        });
+    }
+
     /** Spreads again the cobros of the order's customer, or of the order itself for a counter sale. */
     public static function rebalanceOrder(Order $order): void
     {

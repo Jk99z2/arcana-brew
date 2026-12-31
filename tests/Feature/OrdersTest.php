@@ -271,15 +271,17 @@ class OrdersTest extends TestCase
         $this->assertSame(0, OrderItem::where('name', 'Americano')->count());
     }
 
-    public function test_delivered_and_cancelled_orders_cannot_be_edited(): void
+    public function test_cancelled_orders_cannot_be_edited_but_delivered_ones_can(): void
     {
         $order = $this->order([['variant_id' => $this->variant('Americano', 'vaso')->id, 'qty' => 1, 'unit_price' => 30]], delivered: true);
+        Livewire::test(ViewOrder::class, ['record' => $order->id])->assertActionVisible('edit')->assertActionHidden('deliver');
 
+        $order->cancel('Se registró dos veces', $this->admin->id);
         Livewire::test(EditOrder::class, ['record' => $order->id])->assertRedirect("/admin/pedidos/{$order->id}");
-        Livewire::test(ViewOrder::class, ['record' => $order->id])->assertActionHidden('edit')->assertActionHidden('deliver');
+        Livewire::test(ViewOrder::class, ['record' => $order->id])->assertActionHidden('edit');
 
         $this->expectException(ValidationException::class);
-        OrderBook::save([], [['variant_id' => $this->variant('Americano', 'vaso')->id, 'qty' => 2, 'unit_price' => 30]], $order);
+        OrderBook::save([], [['variant_id' => $this->variant('Americano', 'vaso')->id, 'qty' => 2, 'unit_price' => 30]], $order->fresh());
     }
 
     public function test_status_moves_from_the_table_and_cancel_needs_a_reason(): void

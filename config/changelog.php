@@ -5,6 +5,18 @@
 // Add an entry here whenever a release adds or changes something visible.
 return [
     [
+        'version' => '1.24.0',
+        'date'    => '2026-12-31',
+        'title'   => 'Editar pedidos entregados y cobros',
+        'items'   => [
+            'Los pedidos entregados ya se pueden editar: botón «Editar» en la tabla de Pedidos, entre «Cobrar» y «Cancelar», y al ver el pedido. Se quedan con su día de entrega, y lo que falta por cobrar y el saldo del cliente se recalculan solos.',
+            'Nuevo «Editar cobro» en el pedido: corrige cuánto pagó (por ejemplo, un pago parcial de $40 que fue de $50), la forma de pago, la referencia o la fecha. En Cobros, cada cobro tiene también «Editar».',
+            'El cobro anterior no se borra: queda anulado con lo que cambió («Corregido: $40 → $50») y quién lo hizo; el nuevo sigue a nombre de quien recibió el dinero.',
+            'Si al editar el total queda abajo de lo que ya se cobró, te avisa. Con cliente, lo de más queda a su favor.',
+            'Los sellos siguen al pedido: si le pones cliente a una venta de mostrador entregada, gana su sello. Los cancelados y los canjes de café gratis no se editan.',
+        ],
+    ],
+    [
         'version' => '1.23.0',
         'date'    => '2026-12-29',
         'title'   => 'Aviso de cumpleaños',

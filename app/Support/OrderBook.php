@@ -7,6 +7,7 @@ use App\Models\MenuItemVariant;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Promotion;
+use App\Models\Reward;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -29,8 +30,8 @@ class OrderBook
      */
     public static function save(array $data, array $lines, ?Order $order = null, bool $delivered = false): Order
     {
-        if ($order && ! $order->isOpen()) {
-            throw ValidationException::withMessages(['lines' => 'Este pedido ya no se puede cambiar: está '.mb_strtolower(Order::STATUSES[$order->status]).'.']);
+        if ($order && ($why = self::lockedReason($order))) {
+            throw ValidationException::withMessages(['lines' => $why]);
         }
 
         $lines = array_values(array_filter($lines, fn ($l) => (int) ($l['qty'] ?? 0) > 0));
@@ -59,6 +60,15 @@ class OrderBook
             && ($order->payments()->exists() || $order->allocations()->exists())) {
             throw ValidationException::withMessages(['customer_id' => 'Este pedido ya tiene cobros, así que no se le puede cambiar el cliente. Si es otro cliente, cancélalo y regístralo de nuevo.']);
         }
+
+        // Sellos belong to the customer who bought: a delivered order that earned them keeps its customer
+        if ($order && $order->status === 'entregado' && (int) $order->customer_id !== (int) $customer?->id
+            && $order->stamps()->whereNull('voided_at')->exists()) {
+            throw ValidationException::withMessages(['customer_id' => 'Este pedido ya le dio sellos a '.$order->customerLabel().', así que no se le puede cambiar el cliente. Si es otro cliente, cancélalo y regístralo de nuevo.']);
+        }
+        $wasDelivered = $order?->status === 'entregado';
+        $stampsBefore = $wasDelivered ? Loyalty::stampsFor($order) : 0;
+        $customerBefore = $order?->customer_id;
 
         // What the customer sees of an online order, to tell them when the staff changes it
         $before = $order?->exists ? $order->total.'|'.$order->load('items')->summary() : null;
@@ -130,6 +140,27 @@ class OrderBook
             OrderAlerts::orderEdited($saved);
         }
 
+        // A delivered order edited: its sellos follow the new lines (Loyalty decides how many)
+        if ($wasDelivered) {
+            Loyalty::orderEdited($saved, $stampsBefore, $customerBefore);
+        }
+
         return $saved;
+    }
+
+    /**
+     * Why the order can't be edited, or null when it can. Nuevo, Listo and Entregado orders can;
+     * a delivered one keeps its delivery day. Cancelled orders and free coffee canjes can't.
+     */
+    public static function lockedReason(Order $order): ?string
+    {
+        if ($order->status === 'cancelado') {
+            return 'Este pedido está cancelado: ya no se puede cambiar. Si hay que cobrarlo, regístralo de nuevo.';
+        }
+        if (Reward::whereIn('order_item_id', $order->items()->pluck('id'))->exists()) {
+            return 'Este pedido es el canje de un café gratis: no se puede editar. Si hubo un error, deshaz el canje en Lealtad.';
+        }
+
+        return null;
     }
 }

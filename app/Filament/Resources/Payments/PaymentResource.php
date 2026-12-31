@@ -26,7 +26,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * Cobros: every payment, who received it and how. Recorded from Pedidos (Cobrar, Entregado y
- * pagado), from Clientes (Registrar abono) or here. Never edited or deleted: annulled with a reason.
+ * pagado), from Clientes (Registrar abono) or here. Never deleted: annulled with a reason.
+ * «Editar» annuls it («Corregido: …») and records the corrected one (Ledger::correct).
  */
 class PaymentResource extends Resource
 {
@@ -160,7 +161,40 @@ class PaymentResource extends Resource
                     }),
             ])
             ->recordUrl(fn (Payment $record) => $record->order ? OrderResource::getUrl('view', ['record' => $record->order]) : null)
-            ->recordActions([self::voidAction()]);
+            ->recordActions([self::editAction(), self::voidAction()]);
+    }
+
+    /** «Editar»: a cobro with the wrong amount, method, reference or date (Ledger::correct) */
+    public static function editAction(): Action
+    {
+        return Action::make('editPayment')
+            ->label('Editar')
+            ->icon(Heroicon::OutlinedPencil)
+            ->color('gray')
+            ->visible(fn (Payment $record) => ! $record->isVoided()
+                && ! ($record->order?->status === 'cancelado' && ! $record->customer_id))
+            ->modalHeading(fn (Payment $record) => 'Editar el cobro de '.OrderTotals::format($record->amount))
+            ->modalDescription(fn (Payment $record) => $record->payerLabel().' · '.($record->order ? 'pedido '.$record->order->code : 'abono a la cuenta')
+                .'. El cobro anterior queda anulado, con lo que cambió, y el nuevo sigue a nombre de quien lo recibió.')
+            ->modalSubmitActionLabel('Guardar cobro')
+            ->fillForm(fn (Payment $record) => PaymentFields::fillFrom($record))
+            ->schema(fn (Payment $record) => PaymentFields::correction(
+                $record->customer_id
+                    ? 'Lo que pagó de verdad. Si sobra, queda a su favor.'
+                    : 'Lo que pagó de verdad. Sin cliente, no puede pasar del total del pedido.'
+            ))
+            ->action(function (Payment $record, array $data) {
+                $new = Ledger::correct($record, $data, auth()->id());
+                if ($new->is($record)) {
+                    Notification::make()->info()->title('Sin cambios')->body('El cobro quedó igual.')->send();
+
+                    return;
+                }
+                Notification::make()->success()
+                    ->title('Cobro corregido: '.OrderTotals::format($record->amount).' → '.OrderTotals::format($new->amount))
+                    ->body($new->payerLabel())
+                    ->send();
+            });
     }
 
     public static function voidAction(): Action

@@ -170,6 +170,7 @@ abstract class RegisterOrder extends Page
             'promosToday' => $this->promosOff ? [] : $this->promosToday(),
             'count' => array_sum(array_map(fn ($l) => (int) $l['qty'], $this->lines)),
             'isEdit' => $this->existingOrder() !== null,
+            'editNote' => $this->editNote(),
             'pasteWarnings' => $this->pasteWarnings,
             'pastedCode' => $this->pastedCode,
         ];
@@ -330,6 +331,12 @@ abstract class RegisterOrder extends Page
     }
 
     abstract protected function afterSave(Order $order, bool $delivered, bool $paid = false): void;
+
+    /** A line above Guardar cambios (Editar pedido), null for none */
+    protected function editNote(): ?string
+    {
+        return null;
+    }
 
     /** Error keys from OrderBook use positions ("lines.0.qty"); the screen uses line keys */
     protected function linesForSaving(): array

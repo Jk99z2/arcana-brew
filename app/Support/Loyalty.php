@@ -119,6 +119,60 @@ class Loyalty
     }
 
     /**
+     * A delivered order was edited (OrderBook): its sellos follow the change. $before is what
+     * stampsFor() gave before the edit and $customerBefore its customer then. A customer added
+     * to a counter sale gets the order's sellos; in «drink» mode more or fewer drinks add or undo
+     * that many sellos; an order left with no paid line loses its sello. Only the difference is
+     * applied, so a sello undone by hand stays undone. No aviso to the customer.
+     */
+    public static function orderEdited(Order $order, int $before, ?int $customerBefore, ?int $userId = null): void
+    {
+        $order = Order::find($order->id);
+        if (! $order || $order->status !== 'entregado' || ! $order->customer_id) {
+            return;
+        }
+        $userId ??= auth('web')->id();
+
+        if ((int) $customerBefore !== (int) $order->customer_id) {
+            self::stamp($order, $userId);
+
+            return;
+        }
+
+        $delta = self::stampsFor($order) - $before;
+        if ($delta === 0) {
+            return;
+        }
+
+        DB::transaction(function () use ($order, $userId, $delta) {
+            $customer = Customer::whereKey($order->customer_id)->lockForUpdate()->first();
+            if (! $customer) {
+                return;
+            }
+            $all = Stamp::where('order_id', $order->id)->lockForUpdate()->orderBy('seq')->get();
+
+            if ($delta < 0) {
+                $reason = 'Pedido '.$order->code.' editado: '.(self::stampsFor($order) === 0 ? 'ya no tiene bebidas pagadas' : 'tiene menos bebidas');
+                foreach ($all->whereNull('voided_at')->sortByDesc('seq')->take(-$delta) as $stamp) {
+                    self::markStampVoided($stamp, $userId, $reason);
+                }
+            } else {
+                $seq = (int) $all->max('seq');
+                for ($i = 0; $i < $delta; $i++) {
+                    Stamp::create([
+                        'customer_id' => $customer->id,
+                        'order_id' => $order->id,
+                        'seq' => ++$seq,
+                        'purchased_on' => ($order->delivered_at ?? now())->toDateString(),
+                        'created_by' => $userId ?? $order->created_by,
+                    ]);
+                }
+            }
+            self::syncCoupons($customer, $userId);
+        });
+    }
+
+    /**
      * Gives a delivered order its sellos (once: unique order_id + seq) and issues any coupon
      * they complete. Returns the number of sellos added.
      */

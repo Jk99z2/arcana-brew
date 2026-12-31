@@ -148,6 +148,10 @@
             <x-filament::section>
                 {{ $this->form }}
 
+                @if ($editNote)
+                    <p class="arcana-caja__muted arcana-caja__hint" role="status">{{ $editNote }}</p>
+                @endif
+
                 <div class="arcana-caja__actions">
                     @if ($isEdit)
                         <x-filament::button wire:click="save" wire:loading.attr="disabled" wire:target="save">
